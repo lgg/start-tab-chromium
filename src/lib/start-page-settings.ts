@@ -288,7 +288,23 @@ export function prepareStartPageSettingsWrite(
       throw new Error("Block identity and type cannot be changed; allocate a new block ID");
     }
   }
-  const stamped = withBlockTimestamps(previous, validation.value, nextEntityRevision(previous.updatedAt));
+  // A settings generation must exceed every existing entity token. This
+  // also protects a deleted identity if a later creation reuses its ID
+  // while the wall clock is unchanged or has moved backwards.
+  const floor = Math.max(previous.updatedAt,
+    ...previous.layout.blocks.map((block) => block.updatedAt),
+    ...previous.themes.customThemes.map((theme) => theme.updatedAt));
+  const revision = nextEntityRevision(floor);
+  const stamped = withBlockTimestamps(previous, validation.value, revision);
+  const previousThemes = new Map(previous.themes.customThemes.map((theme) => [theme.id, theme]));
+  stamped.themes.customThemes = stamped.themes.customThemes.map((theme) => {
+    const prior = previousThemes.get(theme.id);
+    // Preserve unchanged themes and their CAS tokens across unrelated
+    // settings edits. Never trust caller-provided revision stamps on a
+    // changed or newly allocated theme.
+    if (prior && jsonContentEqual(prior, theme)) return theme;
+    return { ...theme, createdAt: prior?.createdAt ?? revision, updatedAt: revision };
+  });
   return { settings: stamped, issues: validation.issues };
 }
 
