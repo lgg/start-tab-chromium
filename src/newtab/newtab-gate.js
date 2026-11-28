@@ -61,9 +61,10 @@
           if (!value || typeof value !== "object" || Array.isArray(value)) return null;
           // Keep valid sibling entries while rejecting corrupt translations
           // that would otherwise shadow the English/base catalog.
-          return Object.fromEntries(Object.entries(value).filter(([, entry]) =>
+          return Object.fromEntries(Object.entries(value).filter(([key, entry]) =>
             entry && typeof entry === "object" && !Array.isArray(entry)
-            && typeof entry.message === "string" && entry.message.trim().length > 0));
+            && typeof entry.message === "string"
+            && (entry.message.trim().length > 0 || key === "motivationPhrases")));
         } catch {
           return null;
         }

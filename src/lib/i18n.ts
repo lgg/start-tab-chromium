@@ -86,9 +86,11 @@ async function fetchCatalog(path: string, required: boolean): Promise<LocaleCata
     }
     // Invalid entries must not shadow a valid lower-priority translation
     // or reach renderTemplate as a non-string.
-    const entries = Object.entries(catalog).filter(([, entry]) =>
+    const entries = Object.entries(catalog).filter(([key, entry]) =>
       entry && typeof entry === "object" && !Array.isArray(entry)
-      && typeof entry.message === "string" && entry.message.trim().length > 0);
+      && typeof entry.message === "string"
+      // An intentionally empty motivation list disables random phrases.
+      && (entry.message.trim().length > 0 || key === "motivationPhrases"));
     return Object.fromEntries(entries) as LocaleCatalog;
   } catch (error) {
     // Optional catalog failures (including network/JSON errors) must not
@@ -136,5 +138,6 @@ export async function loadI18nForPreference(preference: LocalePreference): Promi
     const template = Object.hasOwn(catalog, key) ? catalog[key]?.message ?? key : key;
     return renderTemplate(template, replacements);
   };
-  return { locale, preference, t, list: (key: string) => t(key).split("|").filter(Boolean) };
+  return { locale, preference, t, list: (key: string) => Object.hasOwn(catalog, key)
+    ? t(key).split("|").map((phrase) => phrase.trim()).filter(Boolean) : [] };
 }
