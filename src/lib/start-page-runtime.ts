@@ -322,6 +322,7 @@ async function persistRuntimeInTransaction(
   if (expectedSource && guardKeys.some(key => !jsonContentEqual(expectedSource[key], items[key]))) {
     throw new Error("Start Tab data changed during runtime normalization; reload before saving");
   }
+  const currentRuntime = normalizeRuntimeState(raw, settings, items[LEGACY_INSTANCE_RUNTIME_KEY]);
   const currentUpdatedAt = normalizeRuntimeState(raw, settings).updatedAt;
   if (expectedUpdatedAt !== null
     && currentUpdatedAt !== expectedUpdatedAt) {
@@ -329,9 +330,17 @@ async function persistRuntimeInTransaction(
   }
   // A missing runtime is normal after a reset. Recreating it must not
   // resurrect an old CAS token even when the system clock moved backward.
-  const floor = currentUpdatedAt === 0
+  const runtimeFloor = currentUpdatedAt === 0
     ? Math.max(settings.updatedAt, rawRevisionFloor(items[DATA_REVISION_KEY]))
     : currentUpdatedAt;
+  // Retain the task revision high-water mark even after deletion. A
+  // recreated task ID must not acquire a token from a previous lifetime.
+  let floor = runtimeFloor;
+  for (const collection of [currentRuntime.tasks, state.tasks]) {
+    for (const tasks of Object.values(collection)) {
+      for (const task of tasks) floor = Math.max(floor, task.updatedAt);
+    }
+  }
   const stamped: StartPageRuntimeState = {
     ...state,
     version: RUNTIME_SCHEMA_VERSION,
