@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { installDom, installChrome, host, one, button, value, event, submit, until, delay, i18n } from "./ui-fixture-dom.mjs";
-import { createBlockInstance, createDefaultStartPageSettings } from "../src/lib/start-page-settings.js";
+import { createBlockInstance, createDefaultStartPageSettings, normalizeStartPageSettings } from "../src/lib/start-page-settings.js";
 import { normalizeRuntimeState, startClockState, defaultClockForBlock } from "../src/lib/start-page-runtime.js";
 import { renderBlockContent } from "../src/newtab/block-renderers.js";
 import { renderHiddenNoteDrafts, hasUnsavedNoteDrafts, hiddenTaskDrafts } from "../src/newtab/block-renderers-runtime.js";
@@ -434,7 +434,7 @@ try{
   {
     const b={...note,id:"note-explicit-recovery"};
     settings.layout.blocks.push(b);
-    control.state.startPageSettings=structuredClone(settings);
+    control.state.startPageSettings=normalizeStartPageSettings(settings);
     context.runtime.notes[b.id]="committed baseline";
     context.runtime.updatedAt=++revision;
     control.state.startPageRuntimeState=structuredClone(context.runtime);
@@ -471,6 +471,26 @@ try{
       assert.equal(input.value,"retry without conflict");
       assert.equal(context.runtime.notes[b.id],"retry without conflict");
       assert.equal(writes.length,beforeDiscard);
+      // A replacement note with the same saved text still needs explicit
+      // approval; the retained draft must not silently adopt its revision.
+      write=async()=>{throw Error("offline before restore")};
+      value(input,"draft before restore");
+      await until(()=>!status.hidden);
+      const oldRevision=b.updatedAt;
+      const replacement=control.state.startPageSettings.layout.blocks.find(x=>x.id===b.id);
+      replacement.updatedAt=oldRevision+100;
+      const beforeRestoreRetry=writes.length;
+      window.confirm=()=>{prompts++;return false};
+      retry.click();
+      await until(()=>prompts===3&&!retry.disabled);
+      assert.equal(writes.length,beforeRestoreRetry);
+      assert.equal(input.value,"draft before restore");
+      window.confirm=()=>{prompts++;return true};
+      write=async m=>{commit(m);return {ok:true,runtimeUpdatedAt:revision}};
+      retry.click();
+      await until(()=>status.hidden&&context.runtime.notes[b.id]==="draft before restore");
+      assert.equal(prompts,4);
+      assert.equal(writes.at(-1).expectedBlockUpdatedAt,replacement.updatedAt);
     }finally{
       view.dispose();write=originalWrite;window.confirm=originalConfirm;
     }
@@ -482,7 +502,7 @@ try{
   {
     const b={...note,id:"note-empty-baseline"};
     settings.layout.blocks.push(b);
-    control.state.startPageSettings=structuredClone(settings);
+    control.state.startPageSettings=normalizeStartPageSettings(settings);
     delete context.runtime.notes[b.id];
     context.runtime.updatedAt=++revision;
     control.state.startPageRuntimeState=structuredClone(context.runtime);

@@ -31,7 +31,7 @@ export type Message =
   | { type: "clock-action"; instanceId: string; action: ClockAction; expectedCompletionToken?: string; expectedClockState?: string }
   | { type: "complete-clock"; instanceId: string; token: string }
   | { type: "reset-clocks" }
-  | { type: "runtime-note"; instanceId: string; value: string; expectedValue: string }
+  | { type: "runtime-note"; instanceId: string; value: string; expectedValue: string; expectedBlockUpdatedAt?: number }
   | { type: "runtime-tasks"; instanceId: string; tasks: LocalTask[]; expectedTasks: LocalTask[] }
   | { type: "runtime-link-page"; instanceId: string; page: number; expectedPage: number }
   | { type: "delete-instance-runtime"; instanceId: string; expectedBlockUpdatedAt: number; expectedRuntimeUpdatedAt: number }
@@ -116,7 +116,9 @@ export function isMessage(value: unknown): value is Message {
     case "runtime-note":
       return isSafeIdentifier(value.instanceId)
         && typeof value.value === "string" && value.value.length <= MAX_NOTE_LENGTH
-        && typeof value.expectedValue === "string" && value.expectedValue.length <= MAX_NOTE_LENGTH;
+        && typeof value.expectedValue === "string" && value.expectedValue.length <= MAX_NOTE_LENGTH
+        && (value.expectedBlockUpdatedAt === undefined || (typeof value.expectedBlockUpdatedAt === "number"
+          && Number.isSafeInteger(value.expectedBlockUpdatedAt) && value.expectedBlockUpdatedAt >= 0));
     case "runtime-tasks":
       return isSafeIdentifier(value.instanceId)
         && Array.isArray(value.tasks) && value.tasks.length <= MAX_LOCAL_TASKS_PER_INSTANCE && value.tasks.every(isLocalTask)

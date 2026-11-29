@@ -115,7 +115,8 @@ export function renderClock(
 interface NoteSession {
   draft: NoteDraft;
   timer: number | undefined;
-  save: (value: string, expectedValue: string) => Promise<number | undefined>;
+  save: (value: string, expectedValue: string, expectedBlockUpdatedAt: number) => Promise<number | undefined>;
+  expectedBlockUpdatedAt: number;
   requestRefresh: () => void;
   reportError: (error: unknown) => void;
   title: string;
@@ -149,7 +150,7 @@ async function flushNoteSave(session: NoteSession): Promise<void> {
   if (!attempt) return;
   session.view?.();
   try {
-    const revision = await session.save(attempt.value, attempt.expectedValue);
+    const revision = await session.save(attempt.value, attempt.expectedValue, session.expectedBlockUpdatedAt);
     session.draft.succeed(attempt, revision);
     session.requestRefresh();
   } catch (error) {
@@ -170,14 +171,16 @@ export function renderNote(
   context: BlockRenderContext,
 ): void {
   const canonicalValue = ownValue(context.runtime.notes, block.id) ?? "";
-  const save = async (value: string, expectedValue: string): Promise<number | undefined> => (await context.setRuntime({
+  const save = async (value: string, expectedValue: string, expectedBlockUpdatedAt: number): Promise<number | undefined> => (await context.setRuntime({
     kind: "note",
     instanceId: block.id,
     value,
     expectedValue,
+    expectedBlockUpdatedAt,
   })).runtimeUpdatedAt;
   const session: NoteSession = noteSessions.get(block.id) ?? {
     draft: new NoteDraft(canonicalValue, context.runtime.updatedAt),
+    expectedBlockUpdatedAt: block.updatedAt,
     timer: undefined,
     save,
     requestRefresh: context.requestRender,
@@ -186,6 +189,9 @@ export function renderNote(
     resolving: false,
   };
   noteSessions.set(block.id, session);
+  // A redraw must not rebase a pending or failed edit onto a replacement
+  // block just because its ID and current text happen to match.
+  if (!session.draft.hasUnsaved && !session.resolving) session.expectedBlockUpdatedAt = block.updatedAt;
   session.draft.observeCanonical(canonicalValue, context.runtime.updatedAt);
   session.save = save;
   session.requestRefresh = context.requestRender;
@@ -208,16 +214,20 @@ export function renderNote(
     session.view?.();
     try {
       // Read the actual stored state, not this render's optimistic runtime.
-      const { runtime: currentRuntime } = await getStartPageViewSnapshot();
+      const { runtime: currentRuntime, settings: currentSettings } = await getStartPageViewSnapshot();
+      const currentBlock = currentSettings.layout.blocks.find(candidate => candidate.id === block.id && candidate.type === "note");
       const current = ownValue(currentRuntime.notes, block.id) ?? "";
       if (discard) {
         if (!window.confirm(context.i18n.t("noteDraftDiscardConfirm"))) return;
         session.draft.discard(current, currentRuntime.updatedAt);
+        if (currentBlock) session.expectedBlockUpdatedAt = currentBlock.updatedAt;
         session.requestRefresh();
       } else {
-        if (current !== session.draft.expectedValue
+        if (!currentBlock) throw new Error("Start Tab note block changed or was removed; reload before saving");
+        if ((current !== session.draft.expectedValue || currentBlock.updatedAt !== session.expectedBlockUpdatedAt)
           && !window.confirm(context.i18n.t("noteDraftOverwriteConfirm"))) return;
         session.draft.rebaseForRetry(current, currentRuntime.updatedAt);
+        session.expectedBlockUpdatedAt = currentBlock.updatedAt;
       }
       session.view?.();
       if (!discard) await flushNoteSave(session);

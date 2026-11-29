@@ -217,7 +217,7 @@ async function handle(message: Message, sender: chrome.runtime.MessageSender): P
     case "clock-action": return runRuntimeJob(() => performClockAction(message.instanceId, message.action, message.expectedCompletionToken, message.expectedClockState));
     case "complete-clock": return runRuntimeJob(() => finishClockCompletion(message.instanceId, message.token));
     case "reset-clocks": await runRuntimeJob(resetAllClocks); break;
-    case "runtime-note": return { runtimeUpdatedAt: await runRuntimeJob(() => updateRuntimeNote(message.instanceId, message.value, message.expectedValue)) };
+    case "runtime-note": return { runtimeUpdatedAt: await runRuntimeJob(() => updateRuntimeNote(message.instanceId, message.value, message.expectedValue, message.expectedBlockUpdatedAt)) };
     case "runtime-tasks": return runRuntimeJob(() => updateRuntimeTasks(message.instanceId, message.tasks, message.expectedTasks));
     case "runtime-link-page": return runRuntimeJob(() => updateRuntimeLinkPage(message.instanceId, message.page, message.expectedPage));
     case "delete-instance-runtime": await runRuntimeJob(() => deleteInstanceRuntime(
@@ -246,9 +246,14 @@ export function sameTasks(left: readonly LocalTask[], right: readonly LocalTask[
   return jsonContentEqual(left, right);
 }
 
-async function updateRuntimeNote(instanceId: string, value: string, expectedValue: string): Promise<number> {
+async function updateRuntimeNote(instanceId: string, value: string, expectedValue: string, expectedBlockUpdatedAt?: number): Promise<number> {
   const saved = await updateStartPageRuntimeState((runtime, settings) => {
-    assertRuntimeMutationTarget(settings, instanceId, "note");
+    const block = assertRuntimeMutationTarget(settings, instanceId, "note");
+    // A restore/recreated block can contain exactly the old note text.
+    // Reject the old editor's token before comparing the text baseline.
+    if (expectedBlockUpdatedAt !== undefined && block.updatedAt !== expectedBlockUpdatedAt) {
+      throw new Error("Start Tab note block changed in another extension context; latest data was kept");
+    }
     const current = ownValue(runtime.notes, instanceId) ?? "";
     if (current !== expectedValue) {
       throw new Error("Start Tab note changed in another extension context; latest data was kept");

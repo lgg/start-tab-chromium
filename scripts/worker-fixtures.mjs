@@ -116,6 +116,20 @@ try {
   assert.equal((await view()).runtime.notes["worker-note"], "Hello");
   await reject({ type: "runtime-note", instanceId: "worker-note", value: "Stale", expectedValue: "" }, /changed/);
   await reject({ type: "runtime-note", instanceId: "worker-task", value: "Wrong", expectedValue: "" }, /block changed or was removed/i);
+  {
+    const before=await view();
+    const old=before.settings.layout.blocks.find(b=>b.id==="worker-note");
+    const changed=structuredClone(before.settings);
+    changed.layout.blocks.find(b=>b.id===old.id).title="Changed note";
+    await ok({type:"replace-start-page-settings",settings:changed,expectedSettingsUpdatedAt:before.settings.updatedAt,expectedRuntimeUpdatedAt:before.runtime.updatedAt});
+    const current=await view();
+    const latest=current.settings.layout.blocks.find(b=>b.id===old.id);
+    assert.notEqual(latest.updatedAt,old.updatedAt);
+    assert.equal(current.runtime.notes[old.id],"Hello");
+    await reject({type:"runtime-note",instanceId:old.id,value:"Stale edit",expectedValue:"Hello",expectedBlockUpdatedAt:old.updatedAt},/note block changed/);
+    assert.equal((await view()).runtime.notes[old.id],"Hello");
+    await ok({type:"runtime-note",instanceId:old.id,value:"Hello",expectedValue:"Hello",expectedBlockUpdatedAt:latest.updatedAt});
+  }
   const task = { id: "test-task", title: "Task", done: false, createdAt: 100, updatedAt: 100 };
   assert.deepEqual((await ok({ type: "runtime-tasks", instanceId: "worker-task", tasks: [task], expectedTasks: [] })).savedTasks.map(t => t.title), ["Task"]);
   await reject({ type: "runtime-tasks", instanceId: "worker-task", tasks: [], expectedTasks: [] }, /changed/);

@@ -14,7 +14,7 @@ type Assignable<A, B> = [A] extends [B] ? true : false;
 export type RendererContractChecks = [
   Expect<Equal<RuntimeMutation["kind"], "note" | "tasks" | "linkPage">>,
   Expect<Equal<Extract<RuntimeMutation, { kind: "note" }>, {
-    kind: "note"; instanceId: string; value: string; expectedValue: string
+    kind: "note"; instanceId: string; value: string; expectedValue: string; expectedBlockUpdatedAt: number
   }>>,
   Expect<Equal<Extract<RuntimeMutation, { kind: "tasks" }>, {
     kind: "tasks"; instanceId: string; tasks: LocalTask[]; expectedTasks: LocalTask[]
@@ -23,6 +23,7 @@ export type RendererContractChecks = [
     kind: "linkPage"; instanceId: string; page: number; expectedPage: number
   }>>,
   Reject<Assignable<{ kind: "note"; instanceId: string; value: string }, RuntimeMutation>>,
+  Reject<Assignable<{ kind: "note"; instanceId: string; value: string; expectedValue: string }, RuntimeMutation>>,
   Reject<Assignable<{ kind: "tasks"; instanceId: string; tasks: LocalTask[] }, RuntimeMutation>>,
   Reject<Assignable<{ kind: "linkPage"; instanceId: string; page: number }, RuntimeMutation>>,
   Reject<Assignable<{ kind: "clock"; instanceId: string }, RuntimeMutation>>,
