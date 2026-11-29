@@ -526,11 +526,17 @@ try {
   assert.equal((await view()).runtime.notes["worker-note"],"recovered");
   // All supported internal new-tab URL variants, and non-new-tab URLs that
   // must never be redirected (even if their pathname contains 'newtab').
-  for(const url of ["about:newtab","edge://new-tab/","brave://new_tab/","chrome-search://local-ntp/","https://example.com/newtab","not a URL","chrome://settings/","https://extension.example/newtab.html"]){
+  const allowedNewTabs = ["about:newtab","edge://new-tab/","brave://new_tab/","chrome-search://local-ntp/",
+    "chrome-search://local-ntp/local-ntp.html","chrome://new-tab-page/","chrome://new-tab-page-third-party/",
+    "chrome-untrusted://new-tab-page/","chrome://newtab","chrome://newtab/?source=test"];
+  const ordinaryPages = ["https://example.com/newtab","not a URL","chrome://settings/","https://extension.example/newtab.html",
+    "chrome://settings/newtab","chrome://settings/new-tab","edge://settings/new-tab","chrome://not-newtab/",
+    "chrome://newtab/diagnostics","chrome-search://local-ntp/other.html","chrome://newtab:123/","chrome://user@newtab/"];
+  for(const url of [...allowedNewTabs,...ordinaryPages]){
     const count=control.calls.length;
     control.tab={id:1,url};
     chrome.tabs.onUpdated.emit(1,{url},control.tab);
-    if(url==="about:newtab"||url.startsWith("edge:")||url.startsWith("brave:")||url.startsWith("chrome-search:")){
+    if(allowedNewTabs.includes(url)){
       await until(()=>control.calls.length>count,"internal new tab: "+url);
       assert.deepEqual(control.calls.at(-1),["update",1,{url:"https://extension.example/newtab.html"}]);
     }else{

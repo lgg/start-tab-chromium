@@ -453,10 +453,15 @@ function isBrowserNewTabUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
     const protocol = parsed.protocol.toLowerCase();
-    const marker = `${parsed.hostname}${parsed.pathname}`.toLowerCase();
     if (!NEW_TAB_INTERNAL_SCHEMES.has(protocol)) return false;
-    const isNewTab = marker === "newtab/" || marker.includes("newtab") || marker.includes("new-tab") || marker.includes("new_tab") || marker.includes("local-ntp");
-    if (!isNewTab) return false;
+    // Match browser-owned new-tab endpoints, not arbitrary internal
+    // settings/help pages whose hostname or path happens to mention them.
+    const host = parsed.hostname.toLowerCase();
+    const path = parsed.pathname.toLowerCase();
+    const root = path === "" || path === "/";
+    const isNewTab = ["newtab", "new-tab", "new_tab", "new-tab-page", "new-tab-page-third-party"].includes(host) && root
+      || host === "local-ntp" && (root || path === "/local-ntp.html");
+    if (!isNewTab || parsed.username || parsed.password || parsed.port) return false;
     // Parse once and apply the same validated URL to both eligibility and
     // split-picker exclusion. Query/hash markers still forbid redirects.
     const haystack = `${parsed.protocol}//${parsed.hostname}${parsed.pathname}${parsed.search}${parsed.hash}`;
