@@ -32,8 +32,8 @@ assert.doesNotMatch(newtab, /normalizeRuntimeState\(runtimeChange\.newValue/ ,
 
 assert.match(notes, /const noteSessions = new Map<string, NoteSession>\(\)/);
 assert.match(notes, /session\.draft\.observeCanonical\(canonicalValue, context\.runtime\.updatedAt\)/);
-assert.match(notes, /await session\.save\(attempt\.value, attempt\.expectedValue\)[\s\S]*session\.draft\.succeed\(attempt, revision\)[\s\S]*session\.draft\.fail\(attempt\)/);
-assert.match(notes, /current !== session\.draft\.expectedValue[\s\S]*noteDraftOverwriteConfirm[\s\S]*rebaseForRetry\(current, currentRuntime\.updatedAt\)/);
+assert.match(notes, /await session\.save\(attempt\.value, attempt\.expectedValue, session\.expectedBlockUpdatedAt\)[\s\S]*session\.draft\.succeed\(attempt, revision\)[\s\S]*session\.draft\.fail\(attempt\)/);
+assert.match(notes, /current !== session\.draft\.expectedValue \|\| currentBlock\.updatedAt !== session\.expectedBlockUpdatedAt[\s\S]*noteDraftOverwriteConfirm[\s\S]*rebaseForRetry\(current, currentRuntime\.updatedAt\)/);
 assert.match(noteDraft, /if \(!this\.hasUnsaved\)/);
 assert.match(noteDraft, /this\.baseline = attempt\.value/);
 assert.match(newtab, /!editor\.hasUnsavedChanges && !hasUnsavedNoteDrafts\(\)/);
