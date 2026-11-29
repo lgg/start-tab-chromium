@@ -305,6 +305,7 @@ function render(): void {
               instanceId: mutation.instanceId,
               value: mutation.value,
               expectedValue: mutation.expectedValue,
+              expectedBlockUpdatedAt: mutation.expectedBlockUpdatedAt,
             }));
           case "tasks":
             return (await sendMessage({

@@ -47,6 +47,8 @@ const complete = {type:"complete-clock",instanceId:"timer",token:"t"};
 same(isMessage(complete),true); invalidField(complete,"instanceId",invalidId); invalidField(complete,"token",invalidId);
 const note = {type:"runtime-note",instanceId:"note",value:"",expectedValue:""};
 same(isMessage(note),true); invalidField(note,"instanceId",invalidId);
+same(isMessage({...note,expectedBlockUpdatedAt:0}),true);
+invalidField(note,"expectedBlockUpdatedAt",[null,-1,1.5,Infinity,Number.MAX_SAFE_INTEGER+1,"1"]);
 for (const key of ["value","expectedValue"]) invalidField(note,key,[undefined,null,1,"x".repeat(limits.MAX_NOTE_LENGTH+1)]);
 const item = {id:"a",title:"task",done:false,createdAt:0,updatedAt:0};
 const tasks = {type:"runtime-tasks",instanceId:"tasks",tasks:[item],expectedTasks:[item]};
