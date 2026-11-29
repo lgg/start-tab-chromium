@@ -1024,5 +1024,50 @@ try {
       assert.equal(control.calls.filter(c=>c[0]==="update").length,before);
     }finally{chrome.runtime.getManifest=oldManifest;control.tab=oldTab}
   }
+  // Integrated restore regression: an invalid complete backup must leave
+  // live edit tokens untouched, and even a valid restore of identical data
+  // must invalidate the old note and task commands.
+  {
+    const backup=await import("../src/lib/backup.js");
+    const freshSettings=createDefaultStartPageSettings();
+    const note=createBlockInstance("note",{id:"restore-note"});
+    const tasks=createBlockInstance("localTasks",{id:"restore-tasks"});
+    freshSettings.layout.blocks=[note,tasks];
+    await chrome.storage.local.set({
+      startPageSettings:freshSettings,
+      startPageRuntimeState:normalizeRuntimeState(undefined,freshSettings),
+    });
+    await ok({type:"runtime-note",instanceId:note.id,value:"Keep this note",expectedValue:""});
+    await ok({type:"runtime-tasks",instanceId:tasks.id,tasks:[{id:"keep-task",title:"Keep this task",done:false,createdAt:1,updatedAt:1}],expectedTasks:[]});
+    const before=await view();
+    const noteRevision=before.settings.layout.blocks.find(b=>b.id===note.id).updatedAt;
+    const oldTasks=before.runtime.tasks[tasks.id];
+    const exported=await backup.exportBackup();
+    const damaged=structuredClone(exported);
+    delete damaged.storage.startPageRuntimeState.tasks[tasks.id][0].title;
+    const stored=structuredClone(control.state);
+    const alarmSnapshot=await chrome.alarms.getAll();
+    const ruleSnapshot=await chrome.declarativeNetRequest.getDynamicRules();
+    await assert.rejects(backup.importBackup(damaged),/Invalid Start Tab backup section/);
+    assert.deepEqual(control.state,stored);
+    assert.deepEqual(await chrome.alarms.getAll(),alarmSnapshot);
+    assert.deepEqual(await chrome.declarativeNetRequest.getDynamicRules(),ruleSnapshot);
+    await backup.importBackup(exported);
+    const restored=await view();
+    const restoredRevision=restored.settings.layout.blocks.find(b=>b.id===note.id).updatedAt;
+    assert.ok(restoredRevision>noteRevision);
+    assert.equal(restored.runtime.notes[note.id],"Keep this note");
+    assert.equal(restored.runtime.tasks[tasks.id][0].title,"Keep this task");
+    assert.ok(restored.runtime.tasks[tasks.id][0].updatedAt>oldTasks[0].updatedAt);
+    const committed=structuredClone(control.state);
+    await reject({type:"runtime-note",instanceId:note.id,value:"Stale note",expectedValue:"Keep this note",expectedBlockUpdatedAt:noteRevision},/note block changed/);
+    await reject({type:"runtime-tasks",instanceId:tasks.id,tasks:[],expectedTasks:oldTasks},/changed/);
+    assert.deepEqual(control.state,committed);
+    await ok({type:"runtime-note",instanceId:note.id,value:"Fresh note",expectedValue:"Keep this note",expectedBlockUpdatedAt:restoredRevision});
+    assert.equal((await view()).runtime.notes[note.id],"Fresh note");
+    await ok({type:"runtime-tasks",instanceId:tasks.id,tasks:[],expectedTasks:restored.runtime.tasks[tasks.id]});
+    assert.deepEqual((await view()).runtime.tasks[tasks.id]??[],[]);
+    console.log("Integrated restore: invalid snapshot is atomic; valid identical restore invalidates old note/task commands");
+  }
   console.log("Worker: real message router, blocklist, document validation, runtime CAS, clocks, notifications, redirect and startup");
 } finally { restoreFetch(); }
