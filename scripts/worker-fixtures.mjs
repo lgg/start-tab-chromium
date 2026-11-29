@@ -119,6 +119,33 @@ try {
   const task = { id: "test-task", title: "Task", done: false, createdAt: 100, updatedAt: 100 };
   assert.deepEqual((await ok({ type: "runtime-tasks", instanceId: "worker-task", tasks: [task], expectedTasks: [] })).savedTasks.map(t => t.title), ["Task"]);
   await reject({ type: "runtime-tasks", instanceId: "worker-task", tasks: [], expectedTasks: [] }, /changed/);
+  // A toggle back to the original content under a frozen or regressing
+  // wall clock cannot resurrect the original task CAS snapshot.
+  {
+    const originalNow=Date.now;
+    try {
+      const original=(await view()).runtime.tasks["worker-task"];
+      Date.now=()=>100;
+      const done=(await ok({type:"runtime-tasks",instanceId:"worker-task",
+        tasks:original.map(t=>({...t,done:true})),expectedTasks:original})).savedTasks;
+      assert.ok(done[0].updatedAt>original[0].updatedAt);
+      assert.equal(done[0].createdAt,original[0].createdAt);
+      Date.now=()=>99;
+      const undone=(await ok({type:"runtime-tasks",instanceId:"worker-task",
+        tasks:done.map(t=>({...t,done:false})),expectedTasks:done})).savedTasks;
+      assert.ok(undone[0].updatedAt>done[0].updatedAt);
+      assert.equal(undone[0].done,false);
+      await reject({type:"runtime-tasks",instanceId:"worker-task",tasks:[],expectedTasks:original},/changed/);
+      const unchanged=(await ok({type:"runtime-tasks",instanceId:"worker-task",
+        tasks:undone.map(t=>({...t,updatedAt:0})),expectedTasks:undone})).savedTasks;
+      assert.deepEqual(unchanged,undone);
+      await ok({type:"runtime-tasks",instanceId:"worker-task",tasks:[],expectedTasks:unchanged});
+      const recreated=(await ok({type:"runtime-tasks",instanceId:"worker-task",tasks:original,expectedTasks:[]})).savedTasks;
+      assert.ok(recreated[0].updatedAt>undone[0].updatedAt);
+      assert.ok(recreated[0].createdAt>original[0].createdAt);
+      await reject({type:"runtime-tasks",instanceId:"worker-task",tasks:[],expectedTasks:original},/changed/);
+    } finally {Date.now=originalNow}
+  }
   assert.equal((await ok({ type: "runtime-link-page", instanceId: "worker-links", page: 2, expectedPage: 0 })).savedLinkPage, 2);
   await reject({ type: "runtime-link-page", instanceId: "worker-links", page: 0, expectedPage: 0 }, /changed/);
   let current = await view();

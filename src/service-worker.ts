@@ -266,7 +266,20 @@ async function updateRuntimeTasks(instanceId: string, tasks: LocalTask[], expect
     if (!sameTasks(current, expectedTasks)) {
       throw new Error("Start Tab tasks changed in another extension context; latest data was kept");
     }
-    runtime.tasks[instanceId] = structuredClone(tasks);
+    // Do not trust a page's wall-clock timestamps for optimistic task
+    // tokens. Two toggles in the same millisecond (or after a clock
+    // rollback) must not resurrect the original compare-and-swap value.
+    const previous = new Map(current.map((task) => [task.id, task]));
+    const floor = Math.max(runtime.updatedAt, ...current.map((task) => task.updatedAt));
+    const revision = floor + 1;
+    if (!Number.isSafeInteger(revision) || revision >= Number.MAX_SAFE_INTEGER) {
+      throw new Error("Start Tab task revision exceeds the safe integer range");
+    }
+    runtime.tasks[instanceId] = tasks.map((task) => {
+      const prior = previous.get(task.id);
+      if (prior && prior.title === task.title && prior.done === task.done) return prior;
+      return { ...task, createdAt: prior?.createdAt ?? revision, updatedAt: revision };
+    });
     return runtime;
   });
   return { runtimeUpdatedAt: saved.updatedAt, savedTasks: ownValue(saved.tasks, instanceId) ?? [] };
