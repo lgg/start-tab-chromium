@@ -273,6 +273,30 @@ await local.remove(native.NATIVE_NEW_TAB_BYPASS_KEY);
   }finally{Date.now=originalNow;local.get=originalGet;tabs.create=originalCreate;tabs.get=originalTabGet;tabs.update=originalTabUpdate;tabs.remove=originalTabRemove}
 }
 
+// Frozen wall time cannot keep the native-tab request pending forever.
+{
+  const originalNow=Date.now, originalGet=local.get;
+  const originalCreate=tabs.create, originalTabGet=tabs.get, originalTabUpdate=tabs.update, originalTabRemove=tabs.remove;
+  let attempts=0,reads=0,removed=[];
+  Date.now=()=>100000;
+  tabs.create=async options=>{control.tab={id:73,...options};return {...control.tab}};
+  tabs.get=async()=>({...control.tab});
+  tabs.update=async(id,options)=>{attempts++;control.tab={id,...options};return {...control.tab}};
+  tabs.remove=async id=>{removed.push(id)};
+  local.get=async keys=>{
+    if(keys===native.NATIVE_NEW_TAB_BYPASS_KEY&&++reads>100)throw Error("unexpected unbounded poll");
+    return originalGet(keys);
+  };
+  try {
+    await assert.rejects(native.openNativeNewTab({consumptionTimeoutMs:10,pollIntervalMs:1}),e=>e instanceof AggregateError
+      &&e.errors.length===3&&e.errors.every(cause=>/bypass was not consumed/.test(cause.message)));
+    assert.equal(attempts,3);
+    assert.ok(reads<100);
+    assert.deepEqual(removed,[73]);
+    assert.equal(control.state[native.NATIVE_NEW_TAB_BYPASS_KEY],undefined);
+  }finally{Date.now=originalNow;local.get=originalGet;tabs.create=originalCreate;tabs.get=originalTabGet;tabs.update=originalTabUpdate;tabs.remove=originalTabRemove}
+}
+
 // The clock can cross the expiry boundary between two synchronous reads.
 // The consumer must use the timestamp at which it actually checked the lease.
 {
