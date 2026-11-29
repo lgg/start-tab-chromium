@@ -514,6 +514,38 @@ console.log("Navigation: failed session lookup, DNR repair, native grant cleanup
     }finally{globalThis.chrome=priorChrome}
   }
 
+  // Deleting and recreating a theme with the same ID must not resurrect
+  // its optimistic edit token, even when the clock is frozen or regresses.
+  {
+    const priorChrome=globalThis.chrome,originalNow=Date.now;
+    const fresh=installChrome({startPageSettings:settings,startPageRuntimeState:runtime});
+    try{
+      Date.now=()=>100000;
+      const old=await api.saveNewCustomTheme({...api.createCustomThemeDraft(settings,"Original"),id:"reused-theme-id"});
+      await api.deleteCustomTheme(old.id,old.updatedAt);
+      Date.now=()=>99999;
+      const replacement=await api.saveNewCustomTheme({...old,name:"Replacement"});
+      assert.equal(replacement.id,old.id);
+      assert.ok(replacement.updatedAt>old.updatedAt);
+      await assert.rejects(api.updateCustomTheme({...old,name:"Stale edit"},old.updatedAt),/changed in another extension context/);
+      await assert.rejects(api.deleteCustomTheme(old.id,old.updatedAt),/changed in another extension context/);
+      const before=await api.getStartPageSettings();
+      await api.setLayoutMode(before.layout.mode==="grid"?"free":"grid");
+      const unrelated=await api.getStartPageSettings();
+      assert.equal(unrelated.themes.customThemes.find(t=>t.id===old.id).updatedAt,replacement.updatedAt);
+      // A whole-settings write must stamp modified themes too, rather than
+      // preserving the caller's old revision token.
+      unrelated.themes.customThemes.find(t=>t.id===old.id).name="Whole settings edit";
+      await api.setStartPageSettings(unrelated);
+      const after=await api.getStartPageSettings();
+      const current=after.themes.customThemes.find(t=>t.id===old.id);
+      assert.ok(current.updatedAt>replacement.updatedAt);
+      assert.equal(current.name,"Whole settings edit");
+      assert.equal(current.createdAt,replacement.createdAt);
+      assert.ok(after.updatedAt>=current.updatedAt);
+    }finally{Date.now=originalNow;globalThis.chrome=priorChrome}
+  }
+
   // Invalid new IDs must fail before publishing any settings or revision.
   // Even a browser UUID collision cannot cause a duplicate API to return
   // the existing object rather than the newly committed entity.
