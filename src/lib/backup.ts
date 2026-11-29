@@ -38,6 +38,10 @@ import {
   START_PAGE_SETTINGS_KEY,
   isFutureStartPageSchema,
   isRecord,
+  isBlockType,
+  isSingletonBlockType,
+  safeWebUrl,
+  safeWebUrlTemplate,
   normalizeStartPageSettings,
 } from "./start-page-settings.js";
 
@@ -323,12 +327,57 @@ function assertDeclaredBackupShape(value: BackupLike): void {
   }
   requireFields(settings, ["layout", "themes", "startTab", "settingsButton", "focusStats"], START_PAGE_SETTINGS_KEY);
   requireFields(settings.layout, ["blocks"], START_PAGE_SETTINGS_KEY + ".layout");
+  requireFields(settings.startTab, ["enabled"], START_PAGE_SETTINGS_KEY + ".startTab");
+  const requireValue = (valid: boolean, path: string): void => {
+    if (!valid) throw new Error(`Invalid Start Tab backup section: ${path}`);
+  };
+  const nonblank = (entry: unknown): entry is string => typeof entry === "string" && entry.trim().length > 0;
+  const revision = (entry: unknown): boolean => typeof entry === "number" && Number.isSafeInteger(entry) && entry >= 0;
+  requireValue(isRecord(settings.startTab) && typeof settings.startTab.enabled === "boolean", START_PAGE_SETTINGS_KEY + ".startTab.enabled");
+  // A complete export must not silently drop blocks or substitute
+  // default links/search providers for a truncated user collection.
+  const blockIds = new Set<string>();
+  const singletonTypes = new Set<string>();
+  const layout = settings.layout as Record<string, unknown>;
+  for (const [index, block] of (layout.blocks as Record<string, unknown>[]).entries()) {
+    const path = START_PAGE_SETTINGS_KEY + ".layout.blocks[" + index + "]";
+    if (!nonblank(block.id) || !isBlockType(block.type) || !isRecord(block.config)) {
+      throw new Error(`Invalid Start Tab backup section: ${path}`);
+    }
+    requireValue(!blockIds.has(block.id), path + ".id");
+    blockIds.add(block.id);
+    if (isSingletonBlockType(block.type)) {
+      requireValue(!singletonTypes.has(block.type), path + ".type");
+      singletonTypes.add(block.type);
+    }
+    requireValue(block.config.type === block.type, path + ".config.type");
+    if (block.type === "links" || block.type === "startPinned" || block.type === "search") {
+      const search = block.type === "search";
+      const collection = block.config[search ? "providers" : "items"];
+      requireValue(Array.isArray(collection) && (!search || collection.length > 0), path + ".config");
+      for (const entry of collection as unknown[]) {
+        requireValue(isRecord(entry) && typeof entry.id === "string" && nonblank(entry.title)
+          && Boolean(search ? safeWebUrlTemplate(entry.urlTemplate) : safeWebUrl(entry.url)), path + ".config");
+      }
+    }
+  }
   requireFields(settings.themes, ["customThemes", "selectedThemeId"], START_PAGE_SETTINGS_KEY + ".themes");
   const runtime = storage[START_PAGE_RUNTIME_KEY];
   if (!isRecord(runtime) || runtime.version !== RUNTIME_SCHEMA_VERSION) {
     throw new Error(`Invalid Start Tab backup section: ${START_PAGE_RUNTIME_KEY}.version`);
   }
   requireFields(runtime, ["clocks", "notes", "tasks", "linkPages"], START_PAGE_RUNTIME_KEY);
+  for (const [instanceId, tasks] of Object.entries(runtime.tasks as Record<string, Record<string, unknown>[]>)) {
+    const ids = new Set<string>();
+    for (const task of tasks) {
+      const path = START_PAGE_RUNTIME_KEY + ".tasks." + instanceId;
+      if (!nonblank(task.id) || !nonblank(task.title) || typeof task.done !== "boolean"
+        || !revision(task.createdAt) || !revision(task.updatedAt) || ids.has(task.id)) {
+        throw new Error(`Invalid Start Tab backup section: ${path}`);
+      }
+      ids.add(task.id);
+    }
+  }
   if (!isRecord(storage.lastBlockedUrls) || !Object.values(storage.lastBlockedUrls).every(url => typeof url === "string")) {
     throw new Error("Invalid Start Tab backup section: lastBlockedUrls");
   }
