@@ -25,10 +25,10 @@ assert.match(nativeTab, /value\?\.tabId !== tabId \|\| value\.expiresAt !== expi
 assert.match(nativeTab, /validConsumptionTime\(value\.consumedAt, expiresAt\)\) return true/,
   "Only explicit consumption of the exact grant may acknowledge native-new-tab success");
 assert.match(nativeTab,
-  /async function writeOwnedBypass\(tabId: number, timeoutMs: number\): Promise<number> \{[\s\S]*withStorageLock\(NATIVE_NEW_TAB_BYPASS_LOCK[\s\S]*const expiresAt = Date\.now\(\) \+ timeoutMs;[\s\S]*return expiresAt/,
+  /async function writeOwnedBypass\(tabId: number, timeoutMs: number\): Promise<\{ expiresAt: number; monotonicDeadline: number \}> \{[\s\S]*withStorageLock\(NATIVE_NEW_TAB_BYPASS_LOCK[\s\S]*const expiresAt = now \+ timeoutMs;[\s\S]*const monotonicDeadline = performance\.now\(\) \+ timeoutMs;[\s\S]*return \{ expiresAt, monotonicDeadline \}/,
   "A retry must start its expiry only after acquiring the grant lock, not while queued behind an older consumer");
 assert.match(nativeTab,
-  /const expiresAt = await writeOwnedBypass\(tabId, timeoutMs\);[\s\S]*chrome\.tabs\.update\(tabId, \{ url \}\)[\s\S]*waitForNativeBypassConsumption\(tabId, expiresAt, pollIntervalMs\)/,
+  /const \{ expiresAt, monotonicDeadline \} = await writeOwnedBypass\(tabId, timeoutMs\);[\s\S]*chrome\.tabs\.update\(tabId, \{ url \}\)[\s\S]*waitForNativeBypassConsumption\(tabId, expiresAt, pollIntervalMs, monotonicDeadline\)/,
   "The published grant's exact expiry must follow the attempt through navigation and polling");
 assert.match(nativeTab, /async function removeOwnedBypass[\s\S]*withStorageLock\(NATIVE_NEW_TAB_BYPASS_LOCK/);
 
@@ -127,5 +127,8 @@ for (const phrase of ["native new tab", "fallback", "temporary", "rapid", "alert
 console.log("Round 51 static validation passed");
 
 assert.match(nativeTab, /async function stillOwnsTemporaryTab[\s\S]*chrome\.tabs\.get\(tabId\)[\s\S]*urls\.every\(\(url\) => attempted\.has\(url\)\)/);
-assert.match(nativeTab, /const expiresAt = await writeOwnedBypass\(tabId, timeoutMs\);[\s\S]*if \(!await stillOwnsTemporaryTab\(tabId, attempted\)\) break;[\s\S]*await chrome\.tabs\.update/);
+assert.match(nativeTab, /const \{ expiresAt, monotonicDeadline \} = await writeOwnedBypass\(tabId, timeoutMs\);[\s\S]*if \(!await stillOwnsTemporaryTab\(tabId, attempted\)\) break;[\s\S]*await chrome\.tabs\.update/);
 assert.match(nativeTab, /if \(await stillOwnsTemporaryTab\(tabId, attempted\)\) await chrome\.tabs\.remove\(tabId\)/);
+
+assert.match(nativeTab, /while \(Date\.now\(\) < expiresAt && performance\.now\(\) < monotonicDeadline\)/,
+  "Frozen or regressing wall clocks must not extend native-tab polling indefinitely");

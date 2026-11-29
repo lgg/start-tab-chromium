@@ -44,27 +44,30 @@ async function waitForNativeBypassConsumption(
   tabId: number,
   expiresAt: number,
   pollIntervalMs: number,
+  monotonicDeadline: number,
 ): Promise<boolean> {
-  while (Date.now() < expiresAt) {
+  // A wall-clock rollback must not extend a polling loop indefinitely.
+  while (Date.now() < expiresAt && performance.now() < monotonicDeadline) {
     const items = await chrome.storage.local.get(NATIVE_NEW_TAB_BYPASS_KEY);
     const value = items[NATIVE_NEW_TAB_BYPASS_KEY] as NativeNewTabBypass | undefined;
     if (value?.tabId !== tabId || value.expiresAt !== expiresAt) return false;
     if (validConsumptionTime(value.consumedAt, expiresAt)) return true;
-    const remainingMs = expiresAt - Date.now();
+    const remainingMs = Math.min(expiresAt - Date.now(), monotonicDeadline - performance.now());
     if (remainingMs <= 0) return false;
     await new Promise((resolve) => setTimeout(resolve, Math.min(pollIntervalMs, remainingMs)));
   }
   return false;
 }
 
-async function writeOwnedBypass(tabId: number, timeoutMs: number): Promise<number> {
+async function writeOwnedBypass(tabId: number, timeoutMs: number): Promise<{ expiresAt: number; monotonicDeadline: number }> {
   return withStorageLock(NATIVE_NEW_TAB_BYPASS_LOCK, async () => {
     // Start this attempt's timeout only when its grant can actually be
     // published. Time spent queued behind an older consumer is not usable
     // navigation time and must not make the new grant stale on arrival.
     const items = await chrome.storage.local.get([NATIVE_NEW_TAB_BYPASS_KEY, PREVIOUS_BYPASSES_KEY]);
     const now = Date.now();
-    const expiresAt = Date.now() + timeoutMs;
+    const expiresAt = now + timeoutMs;
+    const monotonicDeadline = performance.now() + timeoutMs;
     const previous = items[NATIVE_NEW_TAB_BYPASS_KEY];
     const archived = livePreviousBypasses(items[PREVIOUS_BYPASSES_KEY], now)
       .filter(grant => grant.tabId !== tabId);
@@ -81,7 +84,7 @@ async function writeOwnedBypass(tabId: number, timeoutMs: number): Promise<numbe
       ...(archived.length > 0 || items[PREVIOUS_BYPASSES_KEY] !== undefined
         ? { [PREVIOUS_BYPASSES_KEY]: archived.slice(-MAX_PREVIOUS_BYPASSES) } : {}),
     });
-    return expiresAt;
+    return { expiresAt, monotonicDeadline };
   });
 }
 
@@ -121,13 +124,13 @@ export async function openNativeNewTab(options: NativeNewTabOpenOptions = {}): P
   for (const url of NATIVE_NEW_TAB_URLS) {
     if (!await stillOwnsTemporaryTab(tabId, attempted)) break;
     try {
-      const expiresAt = await writeOwnedBypass(tabId, timeoutMs);
+      const { expiresAt, monotonicDeadline } = await writeOwnedBypass(tabId, timeoutMs);
       // The grant write can wait behind another consumer. Recheck after it,
       // before issuing a browser navigation that could replace user content.
       if (!await stillOwnsTemporaryTab(tabId, attempted)) break;
       attempted.add(url);
       await chrome.tabs.update(tabId, { url });
-      if (await waitForNativeBypassConsumption(tabId, expiresAt, pollIntervalMs)) return;
+      if (await waitForNativeBypassConsumption(tabId, expiresAt, pollIntervalMs, monotonicDeadline)) return;
       failures.push(new Error(`Native new-tab bypass was not consumed for ${url}`));
     } catch (error) {
       failures.push(error);
