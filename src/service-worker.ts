@@ -72,9 +72,6 @@ const NEW_TAB_INTERNAL_SCHEMES = new Set([
   "comet:",
   "perplexity:",
 ]);
-interface LocaleCatalog {
-  [key: string]: { message?: string };
-}
 
 interface HandlerResult {
   changed?: boolean;
@@ -412,7 +409,10 @@ async function finishClockCompletion(instanceId: string, token: string): Promise
 }
 
 async function workerTranslator(): Promise<(key: string) => string> {
-  const fallback = (key: string): string => chrome.i18n.getMessage(key) || key;
+  const fallback = (key: string): string => {
+    const native = chrome.i18n.getMessage(key);
+    return typeof native === "string" && native.trim() ? native : key;
+  };
   try {
     // One committed preference and catalog for the entire notification.
     // A locale change between title and message must not mix languages.
@@ -420,10 +420,14 @@ async function workerTranslator(): Promise<(key: string) => string> {
     if (override === "auto") return fallback;
     const response = await fetch(chrome.runtime.getURL(`_locales/${override}/messages.json`));
     if (!response.ok) return fallback;
-    const catalog = await response.json() as LocaleCatalog | null;
+    const catalog: unknown = await response.json();
+    if (!catalog || typeof catalog !== "object" || Array.isArray(catalog)) return fallback;
+    const entries = catalog as Record<string, unknown>;
     return (key: string): string => {
-      const localized = catalog?.[key]?.message;
-      return typeof localized === "string" && localized ? localized : fallback(key);
+      const entry = Object.hasOwn(entries, key) ? entries[key] : undefined;
+      const localized = entry && typeof entry === "object" && !Array.isArray(entry)
+        && Object.hasOwn(entry, "message") ? (entry as Record<string, unknown>).message : undefined;
+      return typeof localized === "string" && localized.trim() ? localized : fallback(key);
     };
   } catch {
     return fallback;
