@@ -17,6 +17,16 @@ try {
   assert.equal(i18n.localePreferenceFromStored("RU_ru"),"ru");
   assert.equal(i18n.localePreferenceFromStored(null),"auto");
   assert.equal(i18n.renderTemplate("{x} {missing}",{x:"{missing}"}),"{missing} {missing}");
+  assert.deepEqual((await i18n.loadI18nForPreference("en")).list("missingList"),[]);
+  globalThis.fetch=async url=>{
+    const response=await catalogFetch(url);
+    if(!response.ok)return response;
+    const data=await response.json();
+    if(String(url).includes("/ru/")&&data.motivationPhrases)data.motivationPhrases={message:"   "};
+    return Response.json(data);
+  };
+  assert.deepEqual((await i18n.loadI18nForPreference("ru")).list("motivationPhrases"),[]);
+  globalThis.fetch=catalogFetch;
   await i18n.setLocalePreference("ru","auto");
   await assert.rejects(i18n.setLocalePreference("en","auto"),/language changed/);
   await i18n.setLocalePreference("auto","ru");

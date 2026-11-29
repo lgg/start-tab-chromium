@@ -84,7 +84,14 @@ async function fetchCatalog(path: string, required: boolean): Promise<LocaleCata
     if (!catalog || typeof catalog !== "object" || Array.isArray(catalog)) {
       throw new Error(`Invalid locale catalog: ${path}`);
     }
-    return catalog as LocaleCatalog;
+    // Invalid entries must not shadow a valid lower-priority translation
+    // or reach renderTemplate as a non-string.
+    const entries = Object.entries(catalog).filter(([key, entry]) =>
+      entry && typeof entry === "object" && !Array.isArray(entry)
+      && typeof entry.message === "string"
+      // An intentionally empty motivation list disables random phrases.
+      && (entry.message.trim().length > 0 || key === "motivationPhrases"));
+    return Object.fromEntries(entries) as LocaleCatalog;
   } catch (error) {
     // Optional catalog failures (including network/JSON errors) must not
     // disable the entire extension page or discard a valid base locale.
@@ -128,8 +135,9 @@ export async function loadI18nForPreference(preference: LocalePreference): Promi
   const { locale, catalog } = await mergeCatalogs(preferredLocale, defaultCatalog);
   document.documentElement.lang = locale;
   const t = (key: string, replacements: Record<string, string | number> = {}): string => {
-    const template = catalog[key]?.message ?? key;
+    const template = Object.hasOwn(catalog, key) ? catalog[key]?.message ?? key : key;
     return renderTemplate(template, replacements);
   };
-  return { locale, preference, t, list: (key: string) => t(key).split("|").filter(Boolean) };
+  return { locale, preference, t, list: (key: string) => Object.hasOwn(catalog, key)
+    ? t(key).split("|").map((phrase) => phrase.trim()).filter(Boolean) : [] };
 }
