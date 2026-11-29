@@ -311,16 +311,20 @@ try {
     const priorLocale=control.state.localeOverride,priorFetch=globalThis.fetch,priorMessage=chrome.i18n.getMessage;
     try{
       chrome.i18n.getMessage=()=>"";
-      for(const scenario of ["auto","http","network","invalid-json","empty-translation"]){
-        if(scenario==="auto")delete control.state.localeOverride;
+      for(const scenario of ["auto","http","network","invalid-json","empty-translation","whitespace-translation","numeric-translation","array-catalog","null-catalog","native-whitespace"]){
+        if(scenario==="auto"||scenario==="native-whitespace")delete control.state.localeOverride;
         else control.state.localeOverride="ru";
+        chrome.i18n.getMessage=()=>scenario==="native-whitespace"?" \t ":"";
         let catalogReads=0;
         globalThis.fetch=async()=>{
           catalogReads++;
           if(scenario==="network")throw Error("network unavailable");
           if(scenario==="http")return new Response(null,{status:503});
           if(scenario==="invalid-json")return new Response("{");
-          return Response.json({timerDone:{message:""}});
+          if(scenario==="array-catalog")return Response.json([]);
+          if(scenario==="null-catalog")return Response.json(null);
+          const message=scenario==="whitespace-translation"?" \n ":scenario==="numeric-translation"?42:"";
+          return Response.json({timerDone:{message}});
         };
         await ok({type:"clock-action",instanceId:"worker-timer",action:"reset"});
         await ok({type:"clock-action",instanceId:"worker-timer",action:"start"});
@@ -332,7 +336,7 @@ try {
         assert.equal(notices.length,count+1,scenario);
         assert.equal(notices.at(-1)[2].message,"timerDone",scenario);
         assert.equal((await view()).runtime.clocks["worker-timer"].running,false);
-        if(scenario==="auto")assert.equal(catalogReads,0);
+        if(scenario==="auto"||scenario==="native-whitespace")assert.equal(catalogReads,0);
         else assert.ok(catalogReads>=1);
       }
     }finally{
