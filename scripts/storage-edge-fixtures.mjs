@@ -305,6 +305,32 @@ assert.equal(backup.backupModifiedAt({...beforeBackup,storage:{startPageRuntimeS
     delete owner[field];
     await assert.rejects(backup.importBackup(missing),/Invalid Start Tab backup section/,parent+"."+field);
   }
+  const data=structuredClone(full);
+  const links=createBlockInstance("links",{id:"backup-test-links"});
+  const tasks=createBlockInstance("localTasks",{id:"backup-test-tasks"});
+  data.storage.startPageSettings.layout.blocks=[links,tasks];
+  data.storage.startPageRuntimeState=normalizeRuntimeState(undefined,data.storage.startPageSettings);
+  data.storage.startPageRuntimeState.tasks[tasks.id]=[{id:"keep",title:"Important",done:true,createdAt:1,updatedAt:2}];
+  assert.doesNotThrow(()=>backup.migrateBackup(data));
+  for(const damage of [
+    value=>delete value.storage.startPageSettings.startTab.enabled,
+    value=>delete value.storage.startPageSettings.layout.blocks[0].config,
+    value=>delete value.storage.startPageSettings.layout.blocks[0].config.items,
+    value=>value.storage.startPageSettings.layout.blocks[0].config.items=[{id:"bad",title:"Link",url:"javascript:alert(1)"}],
+    value=>value.storage.startPageSettings.layout.blocks[0].type="unknown",
+    value=>value.storage.startPageSettings.layout.blocks[0].id=tasks.id,
+    value=>delete value.storage.startPageRuntimeState.tasks[tasks.id][0].title,
+    value=>value.storage.startPageRuntimeState.tasks[tasks.id][0].done="true",
+    value=>value.storage.startPageRuntimeState.tasks[tasks.id].push({...value.storage.startPageRuntimeState.tasks[tasks.id][0]}),
+  ]){
+    const damaged=structuredClone(data);
+    damage(damaged);
+    await assert.rejects(backup.importBackup(damaged),/Invalid Start Tab backup section/);
+  }
+  const oldData=structuredClone(data);
+  delete oldData.complete;
+  delete oldData.storage.startPageSettings.layout.blocks[0].config;
+  assert.doesNotThrow(()=>backup.migrateBackup(oldData));
   for(const [key,invalid] of [["lastBlockedUrls",[]],["lastBlockedUrls",{example:42}],["startPageOnboarding",{}],["localeOverride","invalid"],["focusStats",{version:1}]]){
     await assert.rejects(backup.importBackup({...full,storage:{...full.storage,[key]:invalid}}),/Invalid Start Tab backup section/,key);
   }
