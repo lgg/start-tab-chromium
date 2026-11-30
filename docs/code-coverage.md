@@ -3,7 +3,7 @@
 Run `npm ci`, then `npm run test:coverage` (Node 22.15+).
 The coverage command uses pinned c8 10.1.3 via npm exec, without modifying
 the extension dependencies or lockfile. It needs npm registry access on
-first use. CI executes it on the dedicated Windows runner.
+first use or when the isolated npm cache is cold. CI executes it on the dedicated Windows runner.
 
 The existing runtime fixture suites are discovered from npm test and run
 in separate processes against individually transpiled TypeScript modules
@@ -22,7 +22,7 @@ percentages as a baseline, not a proof of behavioral completeness.
 Real browser E2E, browser-specific APIs, CSS and HTML are not measured.
 CI enforces measured regression floors of 95% for lines, statements and functions, and 85% for V8 branches. The improvement target for branches is 90% or more. The exact unexecuted branch ranges are printed in the job log. Type-only modules have no executable JavaScript; their synthetic c8 zero is not a missing behavior test.
 
-The round 55 suite exercises rendered UI with pinned jsdom 26.1.0 and
+The UI and worker integration suite (runner originally introduced in round 55) exercises rendered UI with pinned jsdom 26.1.0 and
 Chrome API doubles: editors, widgets, page entrypoints and worker dispatch.
 It runs in separate Node processes and participates in the same coverage
 measurement. Run independently with `npm run test:ui`. The browser DOM

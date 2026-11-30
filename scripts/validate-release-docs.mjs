@@ -18,6 +18,10 @@ const [
   releaseNotes,
   legacyReleaseNotes,
   deployment,
+  currentDeployment,
+  documentationIndex,
+  currentRoadmap,
+  currentManualQa,
   manualQa,
   ci,
   googleGuard,
@@ -33,6 +37,10 @@ const [
   read("docs/release.md"),
   read("docs/release-3.0.0.md"),
   read("docs/deployment-3.0.0.md"),
+  read("docs/deployment.md"),
+  read("docs/README.md"),
+  read("docs/roadmap.md"),
+  read("docs/manual-qa.md"),
   read("docs/manual-qa-3.0.0.md"),
   read(".github/workflows/ci.yml"),
   read("scripts/require-google-oauth.mjs"),
@@ -84,14 +92,15 @@ if (selected("documentation")) {
   for (const [name, source] of [
     ["README", readme],
     ["release notes", releaseNotes],
-    ["deployment guide", deployment],
+    ["legacy deployment guide", deployment],
+    ["deployment guide", currentDeployment],
     ["manual QA", manualQa],
   ]) {
     assert.match(source, /build-google\//, `${name} must document build-google/`);
     assert.match(source, /GOOGLE_OAUTH_CLIENT_ID/, `${name} must document build-time Google OAuth configuration`);
     assert.doesNotMatch(source, /(?:^|\W)dist(?:-blocker-only)?\//m, `${name} must not reference obsolete dist output folders`);
   }
-  for (const [name, source] of [["README", readme], ["release notes", releaseNotes], ["deployment guide", deployment]]) {
+  for (const [name, source] of [["README", readme], ["release notes", releaseNotes], ["legacy deployment guide", deployment], ["deployment guide", currentDeployment]]) {
     assert.ok(source.includes("REPLACE_WITH_REAL_CLIENT_ID.apps.googleusercontent.com"),
       `${name} must show an explicitly rejected OAuth placeholder`);
     assert.doesNotMatch(source, /1234567890-example\.apps\.googleusercontent\.com/,
@@ -100,6 +109,19 @@ if (selected("documentation")) {
       `${name} must explain that the shown OAuth placeholder cannot be used as-is`);
   }
 
+  // The maintained guides must remain discoverable; dated audit files are historical.
+  for (const name of ["deployment.md", "release.md", "roadmap.md", "manual-qa.md",
+    "code-coverage.md", "settings-inventory.md", "watch-mode.md", "self-hosted-runner.md"]) {
+    assert.ok(documentationIndex.includes(`](${name})`), `Documentation index must link to ${name}`);
+    await read(`docs/${name}`);
+  }
+  assert.ok(readme.includes("](docs/README.md)"), "README must link to maintained documentation");
+  assert.ok(currentRoadmap.includes("](manual-qa.md)"), "Roadmap must link to current manual QA");
+  for (const name of ["manual-qa-3.0.0.md", ...Array.from({ length: 14 }, (_, i) => `manual-qa-round${i + 39}.md`),
+    "audit-2026-11-29-integration-handoff.md"]) {
+    assert.ok(currentManualQa.includes(`](${name})`), `Manual QA plan must include ${name}`);
+    await read(`docs/${name}`);
+  }
   const lock = JSON.parse(lockSource);
   const manifest = JSON.parse(manifestSource);
   const version = packageJson.version;

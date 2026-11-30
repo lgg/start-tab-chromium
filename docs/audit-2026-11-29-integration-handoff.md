@@ -1,6 +1,6 @@
 # Post-coverage audit — 2026-11-29
 
-This is the regression handoff for PRs #294–#304. It supplements [the full manual QA checklist](manual-qa-3.0.0.md); it is not a claim that manual browser testing has passed.
+This is the regression handoff for PRs #294–#305. It supplements [the current manual QA plan](manual-qa.md); it is not a claim that manual browser testing has passed.
 
 ## Automated regression scope
 
@@ -18,13 +18,13 @@ This is the regression handoff for PRs #294–#304. It supplements [the full man
 | #303 | Native tab request stuck after clock rollback | Bounded monotonic timeout |
 | #304 | Blank notification messages | Invalid catalog and native fallback fixtures |
 
-The new integration fixture exercises a real backup export/import and worker message router together: reject a damaged complete snapshot without changing storage/rules/alarms; restore a valid identical snapshot; reject old note and task commands; accept fresh commands.
+PR #305 adds an integration fixture that exercises a real backup export/import and worker message router together: reject a damaged complete snapshot without changing storage/rules/alarms; restore a valid identical snapshot; reject old note and task commands; accept fresh commands.
 
 ## Manual checks (not yet run)
 
 Use disposable profiles and test data, not the only copy of a production profile. Record browser/version, OS, build variant, commit SHA, result and console evidence.
 
-- [ ] Chrome, Edge, Brave and other supported Chromium variants: open native new tab; visit browser settings related to new tabs; verify settings pages remain untouched and split-view picker behavior is unchanged.
+- [ ] Chrome, Edge, Brave and other intended Chromium variants: open native new tab; visit browser settings related to new tabs; verify settings pages remain untouched and split-view picker behavior is unchanged.
 - [ ] Full and blocker-only builds: verify the blocker continues to work, with no custom new-tab interception in blocker-only mode.
 - [ ] Export a full backup containing notes, tasks, links and custom themes. Remove a required nested task field from a copy of the JSON. Import must fail; original data, alarms and rules must remain unchanged.
 - [ ] Open two new-tab pages. Keep a draft in one page, restore an identical backup in the other, and verify the stale edit does not silently commit. Retry only after explicit confirmation or discard the draft.
@@ -37,4 +37,4 @@ Use disposable profiles and test data, not the only copy of a production profile
 
 ## Evidence boundary
 
-Individual PR CI success is not proof of final combined master CI. Run a full CI on the integrated revision after all outstanding changes are merged. Record production-source coverage separately from type-only declarations. Real browser, OAuth, cross-device and OS-clock checks remain manual; synthetic fixtures are not substitutes.
+Individual PR CI success is not proof of final combined master CI. Run full CI against the final integrated release candidate; record its exact commit and result. The 3.0.1 version/documentation PR #306 passed full CI ([run 46342306597](https://github.com/lgg/start-tab-chromium/actions/runs/46342306597)) with the combined regression fixture present. This is automated evidence for that tested PR revision, not proof of interactive acceptance. Record production-source coverage separately from type-only declarations. Real browser, OAuth, cross-device and OS-clock checks remain manual; synthetic fixtures are not substitutes.
