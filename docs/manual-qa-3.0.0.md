@@ -1,10 +1,12 @@
 # Manual QA checklist — Start Tab 3.0.0
 
+> Baseline checklist introduced in 3.0.0 and maintained for current builds. Start at the [current QA plan](manual-qa.md) for the later regression suites and evidence rules. Use disposable browser profiles and a VM for clock/fault-injection cases.
+
 This checklist is designed for a clean Chromium profile. Record browser version, operating system, extension variant, commit SHA, and pass/fail evidence for every run.
 
 ## Preparation
 
-1. Run `npm ci`, `npm test`, and `npm run typecheck`.
+1. Run `npm ci`, `npm test`, `npm run typecheck`, and `npm run test:coverage` (Node 22.15+).
 2. Build the standard profiles with `npm run build` and `npm run build:blocker-only`.
 3. Load `build/` as an unpacked extension in one clean profile.
 4. Load `build-blocker-only/` in a separate clean profile.
@@ -124,7 +126,7 @@ Also verify:
 - [ ] Pause, resume, and reset each type independently.
 - [ ] Delete a running clock and confirm its alarm and notification are removed.
 - [ ] Duplicate a stopped and a running clock; confirm the duplicate receives independent state.
-- [ ] Change the operating-system clock backward and forward; confirm no negative duration or duplicate completion.
+- [ ] In a disposable VM, change the operating-system clock backward and forward; confirm no negative duration or duplicate completion.
 - [ ] Confirm each completion produces at most one notification.
 - [ ] Export and restore a backup containing active clocks.
 

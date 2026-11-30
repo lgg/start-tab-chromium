@@ -1,6 +1,6 @@
 # Storage and settings inventory
 
-This document classifies the extension's persisted data for schema 4/runtime schema 2.
+This document classifies persisted data for settings schema 4, runtime schema 2, backup schema 4, block instance/theme schema 1 and focus statistics schema 1. Browser Sync and Google Drive columns indicate inclusion in the backup payload, not live synchronization or a guarantee that a large snapshot fits the provider's quota. See [backup source](../src/lib/backup.ts) for the exact allowlist.
 
 | Storage key / domain | Scope | Runtime | Full backup | Browser Sync | Google Drive | User UI | Validation / migration |
 |---|---|---:|---:|---:|---:|---:|---|
@@ -18,9 +18,9 @@ This document classifies the extension's persisted data for schema 4/runtime sch
 | `startPageSettings.layout.blocks[]` identity, enabled, zone, order | Per instance | No | Yes | Yes | Yes | Palette, inline editor, Options | Stable unique IDs, singleton constraints, version migration |
 | `layout.blocks[].column/row/width/height` | Per instance grid geometry | No | Yes | Yes | Yes | Inline editor | Coordinate and minimum-size normalization |
 | `layout.blocks[].free` | Per instance free geometry | No | Yes | Yes | Yes | Inline editor | Finite non-negative values and minimum sizes |
-| Date & Time config | Per instance | No | Yes | Yes | Yes | Shared instance editor | Mode, IANA timezone, locale, font-size validation |
+| Date & Time config | Per instance | No | Yes | Yes | Yes | Shared instance editor | Mode, date/time patterns, IANA timezone, locale, font-size validation |
 | IP endpoint | Per instance | No | Yes | Yes | Yes | Shared instance editor | HTTP(S) URL validation |
-| Link-grid config and items | Per instance | No | Yes | Yes | Yes | Shared instance editor | Rows, columns, font/icon sizes, title and URL validation |
+| Links and Start Tab Pinned grid config and items | Per instance | No | Yes | Yes | Yes | Shared instance editor | Rows, columns, paging direction, font family/size, icon size, title and URL validation |
 | Search config and providers | Per instance | No | Yes | Yes | Yes | Shared instance editor | Unique IDs, title, HTTP(S) template containing `{query}` |
 | Timer config | Per instance | No | Yes | Yes | Yes | Shared instance editor | Duration and notification validation |
 | Stopwatch config | Per instance | No | Yes | Yes | Yes | Shared instance editor | Discriminated empty config |
@@ -28,7 +28,8 @@ This document classifies the extension's persisted data for schema 4/runtime sch
 | Note config | Per instance | No | Yes | Yes | Yes | Shared instance editor | Placeholder and delete-confirmation flag |
 | Local Tasks config | Per instance | No | Yes | Yes | Yes | Shared instance editor | Placeholder and display flags |
 | Google Calendar config | Per instance | No | Yes | Yes | Yes | Shared instance editor | Calendar ID, label, filter, result limit |
-| Weather config | Per instance | No | Yes | Yes | Yes | Shared instance editor | Latitude, longitude, endpoint, city, display enum |
+| Weather config | Per instance | No | Yes | Yes | Yes | Shared instance editor | Latitude, longitude, forecast/geocoding endpoints, city, provider/display enum |
+| Commands, Browser Pinned Tabs, Focus Statistics config | Singleton instance | No | Yes | Yes | Yes | Palette and instance controls | Type-only configuration |
 | Recent History limit | Singleton instance | No | Yes | Yes | Yes | Shared instance editor | Integer clamp |
 | `startPageSettings.themes.selectedThemeId` | Global | No | Yes | Yes | Yes | Themes Options | Must resolve to built-in or custom theme |
 | `startPageSettings.themes.customThemes[]` | Per custom theme | No | Yes | Yes | Yes | Theme editor/import/export | Versioned theme and background-tile validation |
@@ -39,12 +40,13 @@ This document classifies the extension's persisted data for schema 4/runtime sch
 | `blockedSites` | Global blocker | Operational | Yes | Yes | Yes | Popup and Options | Host normalization and duplicate removal |
 | `lastBlockedUrls` | Per host navigation recovery | Operational | Yes | Yes | Yes | Internal blocked-page flow | URL/host normalization |
 | `focusStats` | Global statistics | Runtime aggregate | Yes | Yes | Yes | Statistics section | Versioned counters and timestamp normalization |
-| `localeOverride` | Global | No | Yes | Yes | Yes | General Options and popup | `auto`, `en`, or `ru` |
-| `startPageOnboarding` | Global UI state | No | Yes | Yes | Yes | Onboarding actions | Boolean/version normalization |
-| `startTabSyncMeta`, chunks, device ID | Internal sync metadata | Internal | No | Stored by sync | No | Sync status/actions only | Checksum, chunk-count, timestamp, and version validation |
+| `localeOverride` | Global | No | Yes | Yes | Yes | General Options and popup | `en`, `ru`, or automatic (null in backup) |
+| `startPageOnboarding` | Global UI state | No | Yes | Yes | Yes | Onboarding actions | Boolean `onboarded` normalization |
+| `startTabSyncMeta`, remote chunks | Remote sync transport | Internal | No | Stored by sync | No | Sync status/actions only | Checksum, chunk-count, revision and version validation |
+| `startTabLocalSyncMeta`, `startTabDeviceId` | Local sync metadata | Internal | No | Local sync logic | No | Sync status/actions only | Baseline and device identity |
 | `startTabDataRevision` | Internal conflict marker | Internal | No | Local sync logic | No | Hidden | Finite timestamp normalization |
-| pre-import recovery backup | Internal recovery | Internal | No recursive backup | No | No | Recovery action | Full backup validation before restore |
-| migration report | Internal diagnostic | Internal | Optional diagnostic | No | No | Statistics/migration section | Typed issue normalization |
+| `startTabPreImportBackup` | Internal recovery | Internal | No recursive backup | No | No | Recovery action | Full backup validation before restore |
+| `startPageMigrationReport` | Internal diagnostic | Internal | No | No | No | Statistics/migration section | Typed issue normalization |
 
 ## Deliberately hidden technical values
 
@@ -61,8 +63,14 @@ The following are not exposed as editable fields because changing them manually 
 
 ## Revision and conflict behavior
 
-Settings and instance runtime writes update the local data-revision marker. Browser Sync also compares a canonical content checksum, so a changed snapshot is detected even when two exports have different transport timestamps. Restore writes the remote content timestamp and local sync metadata together so the same snapshot is not immediately treated as a new local edit.
+Settings and instance runtime writes update the local data-revision marker. Browser Sync also compares a canonical content checksum, so a changed snapshot is detected even when two exports have different transport timestamps. Restore allocates fresh local revisions for settings, runtime, blocks, themes and tasks to invalidate stale edits, preserves the incoming remote revision floor where applicable, and records the sync baseline. The semantic checksum excludes generated revision stamps. Destructive Smart Sync restores ask for confirmation and revalidate the local/remote snapshot before applying. Declared complete v4 backups with missing or malformed required collections are rejected before mutation; legacy bundles and local corruption recovery use bounded normalization.
 
 ## Backup exclusions
 
-Transient UI state, open dialogs, pointer-drag sessions, DOM state, intervals, event listeners, and generated build artifacts are not persisted or backed up.
+Transient UI state, open dialogs, pointer-drag sessions, DOM state, intervals, event listeners and generated build artifacts are not backed up. Native-tab bypass/diagnostic markers, per-tab navigation recovery and generated DNR rules/alarms are operational state rather than backup payload fields.
+
+## Supported collection limits
+
+- 5,000 blocked sites; 1,000 block instances; 1,000 custom themes.
+- 10,000 local tasks per instance, 500 characters per task title, and 200,000 characters per note.
+- See [platform limits](../src/lib/platform-limits.ts) for the authoritative values. Provider quotas can be lower than these local limits.

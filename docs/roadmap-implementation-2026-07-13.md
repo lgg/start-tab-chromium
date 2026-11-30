@@ -1,10 +1,12 @@
 # Complete Roadmap Implementation
 
+> Historical implementation record. The initial findings below describe the pre-3.0.0 architecture, not the current code. The 17 original implementation requirements are complete; current work and acceptance boundaries are in the [roadmap](roadmap.md).
+
 Date: 2026-07-13
 Branch: `codex/complete-roadmap-instance-layout-themes-20260713`
 Base: `master`
 
-## Initial architecture findings
+## Initial architecture findings (before implementation)
 
 - Layout records already expose stable-looking `id` values, but block configuration is still stored in global singleton sections such as `dateTime`, `weather`, `search`, `links`, `googleCalendar`, and `timers`.
 - `LayoutBlock.config` is an unvalidated `Record<string, unknown>` and is not the source of truth for rendering.

@@ -7,7 +7,7 @@ npm ci
 npm run watch
 ```
 
-The watcher rebuilds the imported TypeScript graph and recopies every static extension asset into `build/`. HTML, CSS, manifest, locale, icon, and early gate changes therefore take effect without restarting the command.
+Use a disposable checkout for failure-injection checks and keep the only copy of your browser profile separate from development builds. The watcher rebuilds the imported TypeScript graph and recopies every static extension asset into `build/`. HTML, CSS, manifest, locale, icon, and early gate changes therefore take effect without restarting the command.
 
 Static coverage includes:
 

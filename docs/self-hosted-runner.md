@@ -30,7 +30,7 @@ A single online runner matching `start-tab-chromium-ci` still provides the final
 - Enough disk space for dependencies and three extension build directories. Keep at least 5 GB free for comfortable operation.
 - The runner service account must have read/write/delete access to its own `_work` and runtime temporary directories.
 
-Node.js does not need to be installed globally: `actions/setup-node` installs the validated Node.js 22 x64 toolchain for each job.
+Node.js does not need to be installed globally: `actions/setup-node` selects Node.js 22 x64 from the runner tool cache or downloads it when needed. Coverage requires Node 22.15+. The npm dependencies and pinned c8/jsdom test tools are installed into project/isolated npm-cache locations, not globally.
 
 ## Docker Desktop
 
@@ -60,7 +60,7 @@ CI builds all three profiles to validate them:
 
 Each build is checked as a real Manifest V3 extension package: manifest version, required scripts/pages/icons/locales, profile-specific permissions and new-tab override behavior, optional Google OAuth injection, and absence of dynamic code construction.
 
-The workflow does not package or upload any build artifacts, test reports, logs, or source snapshots. All generated build directories are temporary and are deleted at the end of the job, including after failures.
+The workflow does not package or upload any build artifacts, test-report files or source snapshots. GitHub Actions still retains its normal job logs and coverage summary. Generated build directories are temporary and the bounded final cleanup runs even after validation failures; cleanup failures fail the job.
 
 ## Workspace and temporary-directory cleanup
 

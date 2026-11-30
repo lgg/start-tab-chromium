@@ -1,5 +1,7 @@
 # Ten-pass audit report
 
+> Historical audit snapshot at the base commit listed below, not a description of current modules or outstanding work. See the [documentation index](../docs/README.md) for current guides.
+
 Branch: `audit/ten-pass-roadmap-cleanup`
 Base: `master` at `6d1328771bab9273a10259712223bbb0c77fa600`
 
