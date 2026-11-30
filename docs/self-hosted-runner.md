@@ -60,7 +60,7 @@ CI builds all three profiles to validate them:
 
 Each build is checked as a real Manifest V3 extension package: manifest version, required scripts/pages/icons/locales, profile-specific permissions and new-tab override behavior, optional Google OAuth injection, and absence of dynamic code construction.
 
-The workflow does not package or upload build artifacts, test-report files or source snapshots. GitHub Actions still retains its normal job logs and coverage summary. Generated build directories are temporary and the bounded final cleanup runs even after validation failures; cleanup failures fail the job.
+The workflow does not package or upload any build artifacts, test-report files or source snapshots. GitHub Actions still retains its normal job logs and coverage summary. Generated build directories are temporary and the bounded final cleanup runs even after validation failures; cleanup failures fail the job.
 
 ## Workspace and temporary-directory cleanup
 
