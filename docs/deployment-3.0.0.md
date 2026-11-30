@@ -1,10 +1,12 @@
 # Start Tab 3.0.0 deployment
 
+> Historical 3.0.0 guide. Use [current deployment instructions](deployment.md) for new installations. The original minimum-browser claim was not backed by a manifest constraint or a recorded compatibility matrix.
+
 ## Requirements
 
 - Node.js 22
 - npm
-- Chromium 120 or newer
+- A Chromium browser with Manifest V3 support; no verified minimum version is established here.
 
 ## Validated build profiles
 

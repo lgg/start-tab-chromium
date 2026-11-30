@@ -1,5 +1,7 @@
 # Start Tab 3.0.0 release notes
 
+> Historical architecture release notes for 3.0.0. For the current source version, build steps and QA requirements, see [release notes](release.md) and [deployment](deployment.md).
+
 ## Summary
 
 Start Tab 3.0.0 completes the instance-based dashboard roadmap. The new-tab page, Options, persistence, runtime state, backup, sync, themes, migration, localization, and build pipeline now use a shared typed architecture.
@@ -82,9 +84,9 @@ Migration is idempotent: reading an already migrated schema does not append dupl
 - Import never applies an unrecognized Start Tab bundle as arbitrary storage.
 - The last local state before import is available through the recovery action in Options.
 
-## Validation executed for this release branch
+## Historical validation commands
 
-The following commands are required and are run from a clean downloaded branch archive:
+The following commands describe the automated validation procedure for the release branch; they are not a record of manual acceptance.
 
 ```bash
 npm ci
@@ -115,20 +117,20 @@ GOOGLE_OAUTH_CLIENT_ID=ci-validation.apps.googleusercontent.com npm run build:go
 
 The default build is deployable without Google integration: the builder removes the placeholder `oauth2` block and the unused `identity` permission. Calendar and Google Drive remain visibly unavailable and do not initiate authorization.
 
-To create a Google-enabled build, pass a real Chrome-extension OAuth client ID at build time:
+To create a Google-enabled build, replace the entire placeholder with a real Chrome-extension OAuth client ID at build time:
 
 ```bash
-GOOGLE_OAUTH_CLIENT_ID=your-client.apps.googleusercontent.com npm run build:google
+GOOGLE_OAUTH_CLIENT_ID=REPLACE_WITH_REAL_CLIENT_ID.apps.googleusercontent.com npm run build:google
 ```
 
 On PowerShell:
 
 ```powershell
-$env:GOOGLE_OAUTH_CLIENT_ID = "your-client.apps.googleusercontent.com"
+$env:GOOGLE_OAUTH_CLIENT_ID = "REPLACE_WITH_REAL_CLIENT_ID.apps.googleusercontent.com"
 npm run build:google
 ```
 
-The Google-enabled artifact is written to `build-google/`. The build rejects missing, placeholder, or malformed IDs. Do not edit the generated manifest by hand.
+The shown placeholder is intentionally rejected. The Google-enabled artifact is written to `build-google/`. The build rejects missing, placeholder, or malformed IDs. Do not edit the generated manifest by hand.
 
 ## Known external constraints
 

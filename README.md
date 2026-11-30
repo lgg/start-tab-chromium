@@ -30,20 +30,20 @@ Manifest V3 · English / Russian
 | Integrations | Google Calendar (requires a Google-enabled build) |
 | Utilities | Commands, focus statistics |
 
-Most widgets support multiple independent instances with their own settings and data. Commands, recent history, browser pinned tabs and focus statistics are single-instance widgets. Timers and Pomodoro sessions persist across tabs and service-worker restarts, with optional completion notifications. Weather uses Open-Meteo; IP lookup supports configurable providers.
+Most widgets support multiple independent instances with their own settings and data. Commands, recent history, browser pinned tabs and focus statistics are single-instance widgets. Timers, stopwatches and Pomodoro sessions persist across tabs and service-worker restarts. Timers and Pomodoro support optional completion notifications. Weather uses Open-Meteo; IP lookup supports configurable providers.
 
 ### Website blocker
 
 - Block or unblock the current website from the extension popup, or manage the complete blocklist in Options.
 - Blocked navigations redirect to a local interstitial, with a configurable countdown before unblocking.
-- Track blocked attempts, avoided visits, estimated time saved and Pomodoro/focus sessions.
+- Track blocked attempts, avoided visits, estimated time saved and Pomodoro/focus sessions. The blocklist supports up to 5,000 sites.
 - Keep the blocker without replacing your browser's new tab page by installing the blocker-only variant.
 
 ### Settings and backups
 
 - Sectioned Options page with persistent navigation: General, Blocks, Themes, Backup and sync, Website blocker, and Statistics and migration.
 - Export/import JSON backups, including legacy data migration and recovery on failed restores.
-- Sync backups through browser storage with conflict handling; Google Drive backup and restore are available in the Google-enabled build.
+- Sync backups through browser storage with conflict handling and confirmation before destructive restores; Google Drive backup and restore are available in the Google-enabled build. Browser Sync is quota-limited; use JSON or Drive for large backups.
 
 Settings and widget data are stored in extension storage by default. Browser Sync uses the browser's sync service; Google integrations, weather and IP lookup use external services when enabled or requested. The [permission rationale](docs/release.md#store-permission-rationale) explains why the extension needs its browser permissions.
 
@@ -119,9 +119,9 @@ CI also checks the Google-enabled profile with a non-production validation ID. C
 
 Version 3.0.1 focuses on maintenance and regression fixes for the dashboard architecture introduced in 3.0.0, including backup/restore, stale edits across tabs, native new-tab handling, Calendar dates and notification localization. Storage schema versions are unchanged: settings 4, runtime 2, backup 4, block instance 1 and theme 1.
 
-Automated tests include UI fixtures with Chrome API doubles. Real browser behavior, Google OAuth and multi-device sync still require manual acceptance testing. The version above identifies the source, not a published store release.
+Automated tests include UI fixtures with Chrome API doubles. Real browser behavior, Google OAuth and multi-device sync still require manual acceptance testing. The version above identifies the source, not a published store release. See the [deployment guide](docs/deployment.md) for packaging and compatibility checks.
 
-[Release notes](docs/release.md) · [Manual QA checklist](docs/manual-qa-3.0.0.md) · [Recent regression handoff](docs/audit-2026-11-29-integration-handoff.md) · [Report an issue](https://github.com/lgg/start-tab-chromium/issues)
+[Documentation](docs/README.md) · [Release notes](docs/release.md) · [Roadmap](docs/roadmap.md) · [Manual QA](docs/manual-qa.md) · [Report an issue](https://github.com/lgg/start-tab-chromium/issues)
 
 ## License
 

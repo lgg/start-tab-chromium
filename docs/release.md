@@ -109,7 +109,7 @@ Do not edit generated manifests by hand.
 
 ## Manual QA
 
-Execute and record the complete [3.0.0 baseline checklist](manual-qa-3.0.0.md) and the [3.0.1 regression handoff](audit-2026-11-29-integration-handoff.md) against the current build.
+Execute and record the [current manual QA plan](manual-qa.md) against the exact build being released. It includes the baseline checklist, later targeted regression suites and the November integration handoff. See [deployment](deployment.md) for packaging and [3.0.0 notes](release-3.0.0.md) for the original architecture release.
 
 Minimum release gates:
 
