@@ -31,7 +31,7 @@ Load or package `build-blocker-only/`. It has no `chrome_url_overrides`, no new-
 
 ### Full Start Tab with Google Calendar and Drive
 
-Create a Chrome extension OAuth client in Google Cloud for the final extension ID, then replace the entire placeholder below with that real client ID:
+From the repository root, run `npm ci` if dependencies are not already installed. Enable the Calendar and Drive APIs in the Google Cloud project, configure OAuth consent/access for the intended account, and create a Chrome extension OAuth client for the final extension ID. Replace the entire placeholder below with that real client ID:
 
 ```bash
 GOOGLE_OAUTH_CLIENT_ID="REPLACE_WITH_REAL_CLIENT_ID.apps.googleusercontent.com" npm run build:google

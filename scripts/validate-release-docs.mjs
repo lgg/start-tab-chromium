@@ -122,6 +122,13 @@ if (selected("documentation")) {
     assert.ok(currentManualQa.includes(`](${name})`), `Manual QA plan must include ${name}`);
     await read(`docs/${name}`);
   }
+  const blockedPage = await read("src/blocked/blocked.ts");
+  const countdown = blockedPage.match(/const WAIT_SECONDS = (\d+);/)?.[1];
+  assert.ok(countdown, "Blocked-page wait duration must be discoverable");
+  assert.ok(readme.includes(`fixed ${countdown}-second countdown`),
+    "README must describe the implemented unblock delay");
+  assert.ok(manualQa.includes(`fixed ${countdown}-second unblock countdown`),
+    "Manual QA must test the implemented unblock delay");
   const lock = JSON.parse(lockSource);
   const manifest = JSON.parse(manifestSource);
   const version = packageJson.version;

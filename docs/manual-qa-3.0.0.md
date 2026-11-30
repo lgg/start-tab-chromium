@@ -19,11 +19,11 @@ This checklist is designed for a clean Chromium profile. Record browser version,
 - [ ] Add the current HTTP or HTTPS site from the popup.
 - [ ] Reload the site and confirm the blocked page appears.
 - [ ] Confirm the original host and return target are shown correctly.
-- [ ] Start the unblock countdown.
+- [ ] Start the fixed 10-second unblock countdown on the blocked page; confirm that it does not complete early.
 - [ ] Cancel the countdown and confirm the site remains blocked.
 - [ ] Complete the countdown and confirm the site is unblocked.
 - [ ] Confirm returning to the original URL works.
-- [ ] Add several hosts, remove one, and confirm unrelated hosts remain blocked.
+- [ ] Add several hosts, remove one from the popup or Options without a countdown, and confirm unrelated hosts remain blocked.
 - [ ] Clear the blocklist from Options.
 - [ ] Verify a blocklist at the supported 5,000-site boundary can be validated, while a 5,001-site replacement or backup import is rejected without changing the existing blocklist or DNR rules.
 - [ ] Confirm focus-statistics counters update only once per event.
