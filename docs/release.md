@@ -52,7 +52,7 @@ npm run build
 Output: `build/`
 
 - Contains `chrome_url_overrides.newtab`.
-- Contains the new-tab page and all Start Tab features.
+- Contains the new-tab page and local dashboard features; Google Calendar and Drive authorization are unavailable.
 - Always omits `oauth2` and `identity`; an inherited `GOOGLE_OAUTH_CLIENT_ID` does not change this profile.
 
 ### Blocker-only
@@ -140,7 +140,7 @@ Minimum release gates:
 - `tabs`: inspect/reload the active tab, render browser pinned tabs, and handle native-new-tab fallback behavior.
 - `history`: render the Recent History block in full Start Tab builds only.
 - `identity`: included only in Google-enabled builds for Calendar and Drive authorization.
-- `<all_urls>`: block configured sites and call configured public IP/weather endpoints.
+- `<all_urls>`: apply configured navigation blocking and support configurable HTTP(S) IP/weather endpoints and other enabled network integrations.
 
 Do not add permissions without an implemented feature and an updated rationale.
 

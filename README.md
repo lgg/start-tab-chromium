@@ -35,7 +35,7 @@ Most widgets support multiple independent instances with their own settings and 
 ### Website blocker
 
 - Block or unblock the current website from the extension popup, or manage the complete blocklist in Options.
-- Blocked navigations redirect to a local interstitial, with a configurable countdown before unblocking.
+- Blocked main-frame navigations redirect to a local blocked page. Unblocking from that page uses a fixed 10-second countdown, which can be cancelled. Popup and Options removal do not require the countdown. This is a domain-based navigation blocker, not an ad blocker or a network firewall.
 - Track blocked attempts, avoided visits, estimated time saved and Pomodoro/focus sessions. The blocklist supports up to 5,000 sites.
 - Keep the blocker without replacing your browser's new tab page by installing the blocker-only variant.
 
@@ -45,7 +45,7 @@ Most widgets support multiple independent instances with their own settings and 
 - Export/import JSON backups, including legacy data migration and recovery on failed restores.
 - Sync backups through browser storage with conflict handling and confirmation before destructive restores; Google Drive backup and restore are available in the Google-enabled build. Browser Sync is quota-limited; use JSON or Drive for large backups.
 
-Settings and widget data are stored in extension storage by default. Browser Sync uses the browser's sync service; Google integrations, weather and IP lookup use external services when enabled or requested. The [permission rationale](docs/release.md#store-permission-rationale) explains why the extension needs its browser permissions.
+Settings and widget data are stored in extension storage by default. Browser Sync transfers backup snapshots via the browser's sync service. Google integrations, weather, IP lookup and remote background images can make external requests. See [data and backup details](docs/settings-inventory.md) and the [permission rationale](docs/release.md#store-permission-rationale).
 
 ## Installation
 
@@ -76,7 +76,7 @@ The default full build replaces the new tab page. Blocker-only omits the new-tab
 
 ### Google Calendar and Drive
 
-Create a Chrome extension OAuth client for the final extension ID and supply its real client ID at build time.
+After installing dependencies with `npm ci`, create a Chrome extension OAuth client for the final extension ID and supply its real client ID at build time. Enable the Google Calendar and Drive APIs in the associated Google Cloud project and configure OAuth consent/access for the intended account.
 
 ```bash
 GOOGLE_OAUTH_CLIENT_ID="REPLACE_WITH_REAL_CLIENT_ID.apps.googleusercontent.com" npm run build:google
@@ -95,7 +95,7 @@ The shown placeholder is intentionally rejected. The Google-enabled build adds r
 
 Chromium does not allow an installed extension to remove its manifest-level new-tab override at runtime. Disabling Start Tab page content in Options is not the same as installing blocker-only.
 
-If Ctrl+T does not show Start Tab, use the **Open Start Tab** action in the page header of Options and verify that **Enable Start Tab page content** is checked. Make sure you loaded the full build. Some Chromium derivatives expose a redirectable internal new-tab URL; Start Tab attempts a fallback redirect on those URLs. Browsers that hide their native new-tab URL may not support that fallback. Compare with Chrome or Edge before reporting a browser-specific failure.
+If Ctrl+T does not show Start Tab, use the **Open Start Tab** action in the page header of Options and verify that **Enable Start Tab content** is checked. Make sure you loaded the full build. Some Chromium derivatives expose a redirectable internal new-tab URL; Start Tab attempts a fallback redirect on those URLs. Browsers that hide their native new-tab URL may not support that fallback. Compare with Chrome or Edge before reporting a browser-specific failure.
 
 ## Development
 

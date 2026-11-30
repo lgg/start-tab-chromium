@@ -11,7 +11,7 @@ The [project README](../README.md) is the product overview and installation entr
 | [Roadmap](roadmap.md) | Implemented scope, remaining acceptance work and issue tracker |
 | [Manual QA](manual-qa.md) | Baseline and targeted regression checklists |
 | [Code coverage](code-coverage.md) | Automated test commands, thresholds and limitations |
-| [Settings inventory](settings-inventory.md) | Storage, backup coverage and conflict handling |
+| [Settings inventory](settings-inventory.md) | Storage, data handling, backup coverage and conflicts |
 | [Watch mode](watch-mode.md) | Local development and build recovery |
 | [Windows CI runner](self-hosted-runner.md) | CI events, toolchain, isolation and cleanup |
 

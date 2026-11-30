@@ -65,6 +65,10 @@ The following are not exposed as editable fields because changing them manually 
 
 Settings and instance runtime writes update the local data-revision marker. Browser Sync also compares a canonical content checksum, so a changed snapshot is detected even when two exports have different transport timestamps. Restore allocates fresh local revisions for settings, runtime, blocks, themes and tasks to invalidate stale edits, preserves the incoming remote revision floor where applicable, and records the sync baseline. The semantic checksum excludes generated revision stamps. Destructive Smart Sync restores ask for confirmation and revalidate the local/remote snapshot before applying. Declared complete v4 backups with missing or malformed required collections are rejected before mutation; legacy bundles and local corruption recovery use bounded normalization.
 
+## Data handling
+
+The full backup can contain saved notes, tasks, links, settings, blocked domains, last blocked URLs and focus statistics. Treat JSON exports and remote snapshots as private data. Browser Sync and Google Drive move the snapshot only through their respective services when the backup/sync actions are used. The Google-enabled build uses Calendar read-only and Drive app-data scopes; the normal build does not authorize these integrations. Recent history and browser pinned tabs are read from the browser for their widgets, not exported as history or tab lists. The backup can still contain explicitly saved links and last blocked URLs. Weather geocoding sends the configured city, weather forecasts send coordinates, and IP lookup and remote background image requests expose ordinary network request information to their configured providers. Search submits the entered query to the selected search provider. External service behavior is governed by those providers.
+
 ## Backup exclusions
 
 Transient UI state, open dialogs, pointer-drag sessions, DOM state, intervals, event listeners and generated build artifacts are not backed up. Native-tab bypass/diagnostic markers, per-tab navigation recovery and generated DNR rules/alarms are operational state rather than backup payload fields.
