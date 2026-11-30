@@ -12,6 +12,8 @@ const selected = (name) => scope === "all" || scope === name;
 
 const [
   packageSource,
+  lockSource,
+  manifestSource,
   readme,
   releaseNotes,
   legacyReleaseNotes,
@@ -25,6 +27,8 @@ const [
   pathSafety,
 ] = await Promise.all([
   read("package.json"),
+  read("package-lock.json"),
+  read("src/manifest.json"),
   read("README.md"),
   read("docs/release.md"),
   read("docs/release-3.0.0.md"),
@@ -96,7 +100,17 @@ if (selected("documentation")) {
       `${name} must explain that the shown OAuth placeholder cannot be used as-is`);
   }
 
-  assert.match(readme, /Roadmap Status — Completed In 3\.0\.0/, "README must mark the completed roadmap as completed");
+  const lock = JSON.parse(lockSource);
+  const manifest = JSON.parse(manifestSource);
+  const version = packageJson.version;
+  assert.match(version, /^\d+\.\d+\.\d+$/, "Package must have a three-part extension version");
+  assert.equal(manifest.version, version, "Source manifest must match package version");
+  assert.equal(lock.version, version, "Lockfile must match package version");
+  assert.equal(lock.packages?.[""]?.version, version, "Lockfile root package must match package version");
+  assert.ok(readme.split("\n").includes(`**Current source version: ${version}**`),
+    "README must identify the current source version");
+  assert.equal(releaseNotes.split("\n")[0], `# Release Notes — Start Tab ${version}`,
+    "Current release notes must match package version");
   assert.doesNotMatch(readme, /real OAuth client ID in `src\/manifest\.json`/, "README must not instruct users to edit the source manifest");
   assert.match(releaseNotes, /Start Page settings schema: version 4|Start Page schema 4/, "Release notes must document the current settings schema");
   assert.match(releaseNotes, /explicit Google profile/, "Release notes must describe deterministic build-profile selection");

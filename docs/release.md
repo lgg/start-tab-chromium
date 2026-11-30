@@ -1,8 +1,20 @@
-# Release Notes — Start Tab 3.0.0
+# Release Notes — Start Tab 3.0.1
 
 ## Release Scope
 
-Start Tab 3.0.0 completes the instance-based Start Tab roadmap and preserves the blocker-only product variant.
+Start Tab 3.0.1 is a maintenance update to the instance-based architecture introduced in 3.0.0. The full, blocker-only, and Google-enabled profiles remain available. This document describes the source version; it does not announce a published store or GitHub release.
+
+### Changes in 3.0.1
+
+- Hardened backup validation, restore recovery, and confirmation for destructive Browser Sync restores.
+- Protected note drafts, tasks and themes against stale edits and reused revisions across tabs and restores.
+- Corrected Calendar time parsing, native new-tab URL handling and timeout behavior, and notification localization fallbacks.
+- Expanded automated UI, worker, storage and combined backup/runtime regression tests.
+- Synchronized package, lockfile, manifest and documentation versions; build validation now follows the package version.
+
+See the [integration handoff](audit-2026-11-29-integration-handoff.md) for specific regression cases and [coverage documentation](code-coverage.md) for measurement limits. Real-browser and production OAuth acceptance still require manual verification.
+
+### Features introduced in 3.0.0
 
 Key release areas:
 
@@ -22,6 +34,7 @@ Key release areas:
 npm ci --no-audit --no-fund --loglevel=error
 npm test
 npm run typecheck
+npm run test:coverage
 npm run build
 npm run build:blocker-only
 ```
@@ -96,7 +109,7 @@ Do not edit generated manifests by hand.
 
 ## Manual QA
 
-Execute and record the complete checklist in `docs/manual-qa-3.0.0.md`.
+Execute and record the complete [3.0.0 baseline checklist](manual-qa-3.0.0.md) and the [3.0.1 regression handoff](audit-2026-11-29-integration-handoff.md) against the current build.
 
 Minimum release gates:
 

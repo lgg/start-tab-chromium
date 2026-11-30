@@ -25,7 +25,8 @@ async function exists(relativePath) {
 
 const manifest = JSON.parse(await readFile(path.join(outdir, "manifest.json"), "utf8"));
 assert.equal(manifest.manifest_version, 3, "Build manifest must remain Manifest V3");
-assert.equal(manifest.version, "3.0.0", "Build manifest version must match release version");
+const packageJson = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+assert.equal(manifest.version, packageJson.version, "Build manifest version must match package version");
 assert.equal(manifest.background?.service_worker, "service-worker.js", "Service worker output must be wired");
 const configuredGoogleClientId = process.env.GOOGLE_OAUTH_CLIENT_ID?.trim() ?? "";
 if (googleEnabled) {
