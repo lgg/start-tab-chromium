@@ -6,7 +6,9 @@ A customizable new tab page and website blocker for Chromium browsers. Keep your
 
 [![CI](https://github.com/lgg/start-tab-chromium/actions/workflows/ci.yml/badge.svg)](https://github.com/lgg/start-tab-chromium/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Current source version: 3.0.1** · Manifest V3 · English / Russian
+**Current source version: 3.0.1**
+
+Manifest V3 · English / Russian
 
 [Installation](#installation) · [Features](#features) · [Build variants](#build-variants) · [Development](#development)
 
