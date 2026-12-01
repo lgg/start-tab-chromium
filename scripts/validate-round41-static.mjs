@@ -122,4 +122,4 @@ assert.match(registry103, /frame\?\.documentId === sender\.documentId/);
 
 assert.match(worker, /case "unblock": \{[\s\S]*?isCurrentBlockedPageSender\([\s\S]*?await unblockHost\(message\.host, assertCurrent, message\.popupTargetHost\)/);
 assert.match(blocklist90, /async function applyBlocklistMutation\([\s\S]*?const originalRules = await readDynamicRulesSnapshot\(\);[\s\S]*?if \(assertCurrent\) await assertCurrent\(\);\s*const requested = transform\(/);
-assert.match(blocklist90, /export async function unblockHost[\s\S]*?return runMutation\(async \(\) => \{[\s\S]*?\}, assertCurrent\);/);
+assert.match(blocklist90, /export async function unblockHost[\s\S]*?return runMutation\(async \(\) => \{[\s\S]*?\}, assertCurrent, assertCurrent \? "delayed" : target === undefined \? "options" : "popup"\);/);

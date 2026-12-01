@@ -21,7 +21,7 @@ assert.match(blocklist, /const id = nextRuleId;[\s\S]*nextRuleId \+= 1;[\s\S]*id
   "Every generated rule must reserve one free positive ID before advancing");
 assert.match(blocklist, /function foreignDynamicRules\(/,
   "Normal synchronization must separate foreign rules before ID allocation");
-assert.match(blocklist, /buildRules\(sites, new Set\(foreignRules\.map\(\(rule\) => rule\.id\)\)\)/,
+assert.match(blocklist, /buildRules\(await activeSites\(sites\), new Set\(foreignRules\.map\(\(rule\) => rule\.id\)\)\)/,
   "Desired blocklist rules must be allocated around the complete foreign ID set");
 assert.match(blocklist, /function assertDynamicRuleCapacity\(/,
   "Shared dynamic-rule capacity must be validated explicitly");
