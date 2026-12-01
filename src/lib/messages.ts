@@ -37,7 +37,9 @@ export type Message =
   | { type: "delete-instance-runtime"; instanceId: string; expectedBlockUpdatedAt: number; expectedRuntimeUpdatedAt: number }
   | { type: "blocked-original-url"; host: string }
   | { type: "record-unblock"; host: string }
-  | { type: "reset-stats" };
+  | { type: "reset-stats" }
+  | { type: "set-site-schedule"; host: string; schedule: import("./blocker-schedule.js").SiteSchedule | null; expected: import("./blocker-schedule.js").SiteSchedule | null }
+  | { type: "clear-blocker-history" };
 
 export interface Ack { ok: boolean; error?: string; changed?: boolean; runtimeUpdatedAt?: number; savedSettings?: StartPageSettings; blockedUrl?: string; savedTasks?: LocalTask[]; savedLinkPage?: number; notificationFailed?: true }
 
@@ -69,6 +71,9 @@ export function isMessage(value: unknown): value is Message {
       return typeof value.host === "string" && value.host.length <= 2048
         && (value.popupTargetHost === undefined || (typeof value.popupTargetHost === "string"
           && value.popupTargetHost.length > 0 && value.popupTargetHost.length <= 2048));
+    case "set-site-schedule":
+      return typeof value.host === "string" && value.host.length <= 2048 && (value.schedule === null || isRecord(value.schedule)) && (value.expected === null || isRecord(value.expected));
+    case "clear-blocker-history": return true;
     case "record-unblock":
     case "blocked-original-url":
       return typeof value.host === "string" && value.host.length <= 2048;

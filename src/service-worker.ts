@@ -13,6 +13,7 @@ import {
   replaceBlockedSites,
   syncRules,
   unblockHost,
+  setSiteSchedule,
 } from "./lib/blocklist.js";
 import {
   recordBlockedNavigation,
@@ -21,6 +22,8 @@ import {
   recordUnblockAfterCountdown,
   resetFocusStats,
 } from "./lib/focus-stats.js";
+import { SCHEDULE_ALARM, SCHEDULE_KEY } from "./lib/blocker-schedule.js";
+import { appendHistory, eventFor, HISTORY_KEY, normalizeHistory } from "./lib/blocker-history.js";
 import { ownValue } from "./lib/dictionary.js";
 import { getLocalePreference } from "./lib/i18n.js";
 import { withStorageLock } from "./lib/storage-lock.js";
@@ -148,6 +151,7 @@ chrome.webNavigation.onBeforeNavigate.addListener((details) => {
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === SCHEDULE_ALARM) { void reconcileSchedules().catch(ignoreBackgroundError); return; }
   const parsed = parseClockAlarmName(alarm.name);
   if (!parsed) return;
   void runRuntimeJob(() => finishClockAlarm(parsed.instanceId, parsed.token)).catch(ignoreBackgroundError);
@@ -178,6 +182,14 @@ async function handle(message: Message, sender: chrome.runtime.MessageSender): P
     throw new Error("Blocked page mutation requires an active top-level document for the requested site");
   }
   switch (message.type) {
+    case "set-site-schedule": {
+      if (sender.url !== chrome.runtime.getURL("options.html") || sender.frameId !== 0) throw new Error("Options page required");
+      await setSiteSchedule(message.host, message.schedule, message.expected); break;
+    }
+    case "clear-blocker-history": {
+      if (sender.url !== chrome.runtime.getURL("options.html") || sender.frameId !== 0) throw new Error("Options page required");
+      await withStorageLock("data-write",()=>chrome.storage.local.set({[HISTORY_KEY]:normalizeHistory(null)})); break;
+    }
     case "block": await blockHost(message.host, message.popupTargetHost); break;
     case "unblock": {
       const fromBlockedPage = !!sender.url && isBlockedPageNavigation(sender.url, blockedPageUrl());
@@ -490,7 +502,13 @@ async function rememberIfBlocked(tabId: number, url: string): Promise<void> {
   } finally {
     // Preserve statistics independently if session storage failed after
     // matching/remembering the host in the existing local transaction.
-    if (matched) await runStatsJob(() => recordBlockedNavigation(matched!));
+    if (matched) await runStatsJob(async()=>{
+      await recordBlockedNavigation(matched!);
+      if (!chrome.extension?.inIncognitoContext) await withStorageLock("data-write",async()=>{
+        const snapshot=await chrome.storage.local.get(HISTORY_KEY);
+        await chrome.storage.local.set({[HISTORY_KEY]:appendHistory(snapshot[HISTORY_KEY],[eventFor(matched!,"attempted","navigation")])});
+      });
+    });
   }
 }
 
@@ -510,3 +528,17 @@ async function migrateAndSyncRules(): Promise<void> {
     },
   ], "Start Tab startup reconciliation was incomplete");
 }
+
+async function reconcileSchedules(): Promise<void> {
+  const stored=await chrome.storage.local.get(SCHEDULE_KEY);
+  if (!stored[SCHEDULE_KEY] || !Object.keys(stored[SCHEDULE_KEY]).length) {
+    await chrome.alarms.clear(SCHEDULE_ALARM); return;
+  }
+  await syncRules();
+  // Recheck local wall time at least once per minute, including clock jumps.
+  await chrome.alarms.create(SCHEDULE_ALARM,{when:Math.floor(Date.now()/60000)*60000+60000});
+}
+chrome.storage.onChanged?.addListener((changes,area)=>{
+  if(area==="local" && Object.hasOwn(changes,SCHEDULE_KEY)) void reconcileSchedules().catch(ignoreBackgroundError);
+});
+void reconcileSchedules().catch(ignoreBackgroundError);

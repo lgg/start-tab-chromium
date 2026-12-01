@@ -6,6 +6,8 @@ import { runIndependentEffects } from "./independent-effects.js";
 import { sendMessage } from "./messages.js";
 import { MAX_BLOCKED_SITES } from "./platform-limits.js";
 import { withStorageLock } from "./storage-lock.js";
+import { activeScheduledSites, normalizeSchedules, parseSchedule, SCHEDULE_KEY, type SiteSchedule } from "./blocker-schedule.js";
+import { appendHistory, eventFor, HISTORY_KEY } from "./blocker-history.js";
 
 const STORAGE_KEY = "blockedSites";
 const LEGACY_STORAGE_KEY = "blocked";
@@ -232,14 +234,19 @@ export async function replaceBlockedSites(sites: string[]): Promise<string[]> {
     return normalized;
   }
   await migrateLegacyStorage();
-  return runMutation(() => applyBlocklistMutation(() => ({ sites: normalized, lastBlockedUrls: null })));
+  return runMutation(() => applyBlocklistMutation(() => ({ sites: normalized, lastBlockedUrls: null }), undefined, "bulk"));
+}
+
+async function activeSites(sites: string[]): Promise<string[]> {
+  const stored = await chrome.storage.local.get(SCHEDULE_KEY);
+  return activeScheduledSites(sites, normalizeSchedules(stored[SCHEDULE_KEY], sites));
 }
 
 export async function blockedSiteForUrl(url: string): Promise<string | null> {
   const host = hostFromUrl(url);
   if (!host) return null;
   const sites = await getBlockedSites();
-  return matchingBlockedSite(host, sites);
+  return matchingBlockedSite(host, await activeSites(sites));
 }
 
 export async function isBlocked(url: string): Promise<boolean> {
@@ -257,7 +264,7 @@ export async function rememberBlockedNavigation(url: string): Promise<string | n
   await migrateLegacyStorage();
   return withStorageLock("data-write", async () => {
     const sites = await readBlockedSites();
-    const host = matchingBlockedSite(urlHost, sites);
+    const host = matchingBlockedSite(urlHost, await activeSites(sites));
     if (!host) return null;
     const { snapshot, urls: storedUrls } = await readLastBlockedUrlSnapshot();
     const urls = lastBlockedUrlsForSites(storedUrls, sites);
@@ -553,7 +560,7 @@ async function replaceDynamicRules(
   for (let attempt = 1; ; attempt += 1) {
     const allCurrentRules = await chrome.declarativeNetRequest.getDynamicRules();
     const foreignRules = foreignDynamicRules(allCurrentRules);
-    const rules = buildRules(sites, new Set(foreignRules.map((rule) => rule.id)));
+    const rules = buildRules(await activeSites(sites), new Set(foreignRules.map((rule) => rule.id)));
     try {
       await replaceDynamicRulesExact(rules, allCurrentRules);
       return;
@@ -581,7 +588,7 @@ interface BlocklistMutationState {
 async function restoreBlocklistStorage(snapshot: Record<string, unknown>): Promise<void> {
   const payload: Record<string, unknown> = {};
   const removals: string[] = [];
-  for (const key of [STORAGE_KEY, LAST_BLOCKED_URLS_KEY, DATA_REVISION_KEY]) {
+  for (const key of [STORAGE_KEY, LAST_BLOCKED_URLS_KEY, DATA_REVISION_KEY, SCHEDULE_KEY, HISTORY_KEY]) {
     if (Object.prototype.hasOwnProperty.call(snapshot, key)) payload[key] = snapshot[key];
     else removals.push(key);
   }
@@ -604,8 +611,9 @@ async function restoreBlocklistTransaction(
 async function applyBlocklistMutation(
   transform: (current: { sites: string[]; lastBlockedUrls: Record<string, string> }) => BlocklistMutationState,
   assertCurrent?: () => Promise<void>,
+  source = "options",
 ): Promise<string[]> {
-  const original = await chrome.storage.local.get([STORAGE_KEY, LAST_BLOCKED_URLS_KEY, DATA_REVISION_KEY]);
+  const original = await chrome.storage.local.get([STORAGE_KEY, LAST_BLOCKED_URLS_KEY, DATA_REVISION_KEY, SCHEDULE_KEY, HISTORY_KEY]);
   const originalRules = await readDynamicRulesSnapshot();
   const previousSites = normalizeBlockedSites(original[STORAGE_KEY]);
   const current = { sites: previousSites, lastBlockedUrls: normalizeLastBlockedUrls(original[LAST_BLOCKED_URLS_KEY]) };
@@ -626,7 +634,7 @@ async function applyBlocklistMutation(
     const allCurrentRules = await chrome.declarativeNetRequest.getDynamicRules();
     const foreignRules = foreignDynamicRules(allCurrentRules);
     const currentRules = blocklistDynamicRules(allCurrentRules);
-    const expectedRules = buildRules(nextSites, new Set(foreignRules.map((rule) => rule.id)));
+    const expectedRules = buildRules(await activeSites(nextSites), new Set(foreignRules.map((rule) => rule.id)));
     if (dynamicRulesEqual(currentRules, expectedRules)) return previousSites;
     try {
       await replaceDynamicRules(nextSites, originalRules);
@@ -641,7 +649,14 @@ async function applyBlocklistMutation(
     }
   }
   try {
-    await chrome.storage.local.set({ [STORAGE_KEY]: nextSites });
+    const schedules = normalizeSchedules(original[SCHEDULE_KEY], nextSites);
+    const events = chrome.extension?.inIncognitoContext ? [] : [
+      ...nextSites.filter(site => !previousSites.includes(site)).map(site=>eventFor(site,"added",source)),
+      ...previousSites.filter(site => !nextSites.includes(site)).map(site=>eventFor(site,"removed",source)),
+    ];
+    await chrome.storage.local.set({ [STORAGE_KEY]: nextSites,
+      ...(Object.hasOwn(original,SCHEDULE_KEY)?{[SCHEDULE_KEY]:schedules}:{}),
+      ...(events.length?{[HISTORY_KEY]:appendHistory(original[HISTORY_KEY],events)}:{}) });
     if (nextUrls === null || Object.keys(nextUrls).length === 0) await chrome.storage.local.remove(LAST_BLOCKED_URLS_KEY);
     else await chrome.storage.local.set({ [LAST_BLOCKED_URLS_KEY]: nextUrls });
     await replaceDynamicRules(nextSites, originalRules);
@@ -680,7 +695,7 @@ export async function blockHost(host: string, popupTargetHost?: string): Promise
       sites: current.sites.includes(normalized) ? current.sites : [...current.sites, normalized],
       lastBlockedUrls: current.lastBlockedUrls,
     };
-  }));
+  }, undefined, target === undefined ? "options" : "popup"));
 }
 
 export async function unblockHost(host: string, assertCurrent?: () => Promise<void>, popupTargetHost?: string): Promise<boolean> {
@@ -702,7 +717,7 @@ export async function unblockHost(host: string, assertCurrent?: () => Promise<vo
         sites: changed ? current.sites.filter((site) => site !== normalized) : current.sites,
         lastBlockedUrls: current.lastBlockedUrls,
       };
-    }, assertCurrent);
+    }, assertCurrent, assertCurrent ? "delayed" : target === undefined ? "options" : "popup");
     return changed;
   });
 }
@@ -722,5 +737,35 @@ export async function clearAll(expectedSites?: readonly string[]): Promise<void>
       throw new Error("Start Tab blocklist changed in another extension context; review it before clearing");
     }
     return { sites: [], lastBlockedUrls: null };
-  }));
+  }, undefined, "bulk"));
+}
+
+/** Schedule edits share the blocklist transaction lock and rollback DNR on failure. */
+export async function setSiteSchedule(site: string, value: SiteSchedule | null, expected: SiteSchedule | null): Promise<void> {
+  const host=requireHost(site);
+  const parsed=value===null?null:parseSchedule(value);
+  await migrateLegacyStorage();
+  await runMutation(async()=>{
+    const sites=await readBlockedSites();
+    if(!sites.includes(host)) throw new Error("Site no longer exists");
+    const snapshot=await chrome.storage.local.get([SCHEDULE_KEY,DATA_REVISION_KEY]);
+    const schedules=normalizeSchedules(snapshot[SCHEDULE_KEY],sites);
+    if(JSON.stringify(schedules[host]??null)!==JSON.stringify(expected===null?null:parseSchedule(expected))) throw new Error("Schedule changed; reopen the editor");
+    const rules=await readDynamicRulesSnapshot();
+    if(parsed===null) delete schedules[host]; else schedules[host]=parsed;
+    try {
+      await chrome.storage.local.set({[SCHEDULE_KEY]:schedules});
+      await replaceDynamicRules(sites);
+      await markStartTabDataChanged();
+    } catch(error) {
+      await runIndependentEffects([
+        async()=>{for(const key of [SCHEDULE_KEY,DATA_REVISION_KEY]) {
+          if(Object.hasOwn(snapshot,key)) await chrome.storage.local.set({[key]:snapshot[key]});
+          else await chrome.storage.local.remove(key);
+        }},
+        ()=>restoreDynamicRulesSnapshot(rules),
+      ],"Schedule rollback incomplete");
+      throw error;
+    }
+  });
 }

@@ -15,6 +15,7 @@ import {
 import { runIndependentEffects } from "./independent-effects.js";
 import { localePreferenceFromStored } from "./i18n.js";
 import { restampRestoredState } from "./backup-restore-revisions.js";
+import { normalizeSchedules, SCHEDULE_KEY } from "./blocker-schedule.js";
 import type { SyncMeta } from "./chrome-sync.js";
 import { START_PAGE_SCHEMA_VERSION, RUNTIME_SCHEMA_VERSION, type StartPageSettings, type StartPageRuntimeState } from "./start-page-types.js";
 import { withStorageLock } from "./storage-lock.js";
@@ -53,6 +54,7 @@ const LEGACY_BLOCKED_SITES_KEY = "blocked";
 const STORAGE_KEYS = [
   "blockedSites",
   "lastBlockedUrls",
+  SCHEDULE_KEY,
   START_PAGE_SETTINGS_KEY,
   START_PAGE_RUNTIME_KEY,
   "startPageOnboarding",
@@ -216,6 +218,7 @@ function normalizedStorage(
     [START_PAGE_RUNTIME_KEY]: runtime,
     startPageOnboarding: normalizeOnboarding(source.startPageOnboarding),
   };
+  if (Object.hasOwn(source,SCHEDULE_KEY)) storage[SCHEDULE_KEY]=normalizeSchedules(source[SCHEDULE_KEY],blockedSites,mode==="strict-import");
   if (Object.prototype.hasOwnProperty.call(source, FOCUS_STATS_KEY)) {
     storage[FOCUS_STATS_KEY] = normalizeFocusStats(source[FOCUS_STATS_KEY]);
   }

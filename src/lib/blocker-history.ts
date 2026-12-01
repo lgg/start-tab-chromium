@@ -1,0 +1,37 @@
+/** Local-only event log; no URLs, sync or backup payload. */
+export const HISTORY_KEY="blockerHistory";
+export const HISTORY_LIMIT=10000;
+export const HISTORY_RETENTION=30*86400000;
+export type BlockerEventType="added"|"removed"|"attempted"|"avoided"|"access";
+export interface BlockerEvent { id:string; at:number; site:string; type:BlockerEventType; source:string; reason?:string }
+export interface BlockerHistory {version:1; since:number; events:BlockerEvent[]}
+const types=new Set(["added","removed","attempted","avoided","access"]);
+export function normalizeHistory(value:unknown,now=Date.now()):BlockerHistory {
+  const v=value as Partial<BlockerHistory>|null;
+  let since=v?.version===1 && typeof v.since==="number" && Number.isSafeInteger(v.since)&&v.since>=0&&v.since<=now?v.since:now;
+  const events:BlockerEvent[]=[];const ids=new Set<string>();
+  if(v?.version===1&&Array.isArray(v.events)) for(const e of v.events) {
+    if(!e||typeof e.id!=="string"||e.id.length>200||ids.has(e.id)||!Number.isSafeInteger(e.at)||e.at<now-HISTORY_RETENTION||e.at>now||
+       typeof e.site!=="string"||e.site.length>253||!/^[-a-z0-9_]+(?:\.[-a-z0-9_]+)*$/.test(e.site)||
+       !types.has(e.type)||typeof e.source!=="string"||e.source.length>64) continue;
+    ids.add(e.id);events.push({id:e.id,at:e.at,site:e.site,type:e.type,source:e.source,...(e.type==="access"&&typeof e.reason==="string"?{reason:e.reason.slice(0,500)}:{})});
+  }
+  events.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
+  if(events.length>HISTORY_LIMIT) {since=Math.max(since,events[events.length-HISTORY_LIMIT]!.at);events.splice(0,events.length-HISTORY_LIMIT);}
+  since=Math.max(since,now-HISTORY_RETENTION);
+  return {version:1,since,events};
+}
+export function appendHistory(value:unknown,events:BlockerEvent[],now=Date.now()):BlockerHistory {
+  const current=normalizeHistory(value,now);
+  return normalizeHistory({...current,events:[...current.events,...events]},now);
+}
+export function eventFor(site:string,type:BlockerEventType,source:string,at=Date.now(),reason?:string):BlockerEvent {
+  return {id:crypto.randomUUID(),at,site,type,source,...(reason===undefined?{}:{reason})};
+}
+export function filterHistory(history:BlockerHistory,filter:{site?:string;type?:BlockerEventType;from?:number;to?:number}={}):BlockerEvent[] {
+  return history.events.filter(e=>(!filter.site||e.site===filter.site)&&(!filter.type||e.type===filter.type)&&
+    (filter.from===undefined||e.at>=filter.from)&&(filter.to===undefined||e.at<filter.to));
+}
+export function rollingHistory(history:BlockerHistory,now=Date.now()):BlockerEvent[] {
+  return filterHistory(history,{from:now-86400000,to:now+1});
+}
