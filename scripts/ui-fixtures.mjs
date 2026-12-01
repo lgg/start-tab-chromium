@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const failures = [];
-for (const suite of ["ui-editor-fixtures.mjs", "ui-widget-fixtures.mjs", "ui-page-fixtures.mjs", "worker-fixtures.mjs", "validation-edge-fixtures.mjs", "provider-edge-fixtures.mjs", "storage-edge-fixtures.mjs", "page-failure-fixtures.mjs", "widget-race-fixtures.mjs", "remaining-edge-fixtures.mjs", "sync-conflict-edge-fixtures.mjs", "residual-runtime-fixtures.mjs", "locale-recovery-fixtures.mjs", "onboarding-boundary-fixtures.mjs", "options-capacity-fixtures.mjs", "residual-page-races-fixtures.mjs"]) {
+for (const suite of ["blocker-feature-fixtures.mjs", "ui-editor-fixtures.mjs", "ui-widget-fixtures.mjs", "ui-page-fixtures.mjs", "worker-fixtures.mjs", "validation-edge-fixtures.mjs", "provider-edge-fixtures.mjs", "storage-edge-fixtures.mjs", "page-failure-fixtures.mjs", "widget-race-fixtures.mjs", "remaining-edge-fixtures.mjs", "sync-conflict-edge-fixtures.mjs", "residual-runtime-fixtures.mjs", "locale-recovery-fixtures.mjs", "onboarding-boundary-fixtures.mjs", "options-capacity-fixtures.mjs", "residual-page-races-fixtures.mjs"]) {
   // A stuck browser mock must identify its suite, not consume the whole
   // CI timeout without a useful failure. Keep every suite in the run.
   console.log("UI fixture start: " + suite);

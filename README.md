@@ -50,6 +50,7 @@ Most widgets support multiple independent instances with their own settings and 
 - Blocked main-frame navigations redirect to a local blocked page. Unblocking from that page uses a fixed 10-second countdown, which can be cancelled. Popup and Options removal do not require the countdown. This is a domain-based navigation blocker, not an ad blocker or a network firewall.
 - Track blocked attempts, avoided visits, estimated time saved and Pomodoro/focus sessions. The blocklist supports up to 5,000 sites.
 - Keep the blocker without replacing your browser's new tab page by installing the blocker-only variant.
+- Configure local-time schedules and temporary blocks, request a reason-gated one-time access exception, and inspect local event history. See [blocker scheduling, access and history](docs/blocker-schedules-access-history.md).
 
 ### Settings and backups
 

@@ -7,7 +7,7 @@ const RULE_START=1000000000;
 const RULE_END=RULE_START+10000;
 type Sender=chrome.runtime.MessageSender;
 interface Ticket {token:string;site:string;reason:string;documentId:string|undefined;url:string;started:number}
-interface Grant {ruleId:number;url:string;expires:number}
+interface Grant {ruleId:number;url:string;expires:number;observed:boolean;consumed:boolean}
 export function normalizeAccessReason(value:unknown):string {
   if(typeof value!=="string"||!value.trim()||value.length>500)throw new Error("A reason of 1–500 characters is required");
   return value.trim();
@@ -85,7 +85,7 @@ export class OneTimeAccess {
       if(!support.isSupported)throw new Error("Destination cannot be scoped safely");
       const expires=Date.now()+GRANT_MS;
       await chrome.alarms.create(PREFIX+tab,{when:expires});
-      this.grants.set(tab,{ruleId,url,expires});
+      this.grants.set(tab,{ruleId,url,expires,observed:false,consumed:false});
       try{
         await chrome.declarativeNetRequest.updateSessionRules({addRules:[{
           id:ruleId,priority:10000,action:{type:chrome.declarativeNetRequest.RuleActionType.ALLOW},
@@ -101,7 +101,7 @@ export class OneTimeAccess {
   }
   private async revoke(tab:number):Promise<void> {
     const grant=this.grants.get(tab);if(!grant)return;
-    await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:[grant.ruleId]});
+    if(!grant.consumed)await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:[grant.ruleId]});
     this.grants.delete(tab);await chrome.alarms.clear(PREFIX+tab);
   }
   observe(tab:number,url:string):Promise<boolean> {
@@ -109,14 +109,18 @@ export class OneTimeAccess {
       const grant=this.grants.get(tab);
       if(!grant){this.tickets.delete(tab);return false;}
       let normalized="";try{const u=new URL(url);u.hash="";normalized=u.href;}catch{/* revoke */}
-      if(grant.expires<=Date.now()||normalized!==grant.url){await this.revoke(tab);return false;}
+      if(grant.expires<=Date.now()||normalized!==grant.url||grant.observed){await this.revoke(tab);return false;}
+      grant.observed=true;
       return true;
     });
   }
   sent(tab:number,url:string):Promise<void> {
     return this.run(async()=>{
       const grant=this.grants.get(tab);if(!grant)return;
-      try{const u=new URL(url);u.hash="";if(u.href===grant.url)await this.revoke(tab);}catch{/* expiry remains armed */}
+      try{const u=new URL(url);u.hash="";if(!grant.consumed&&u.href===grant.url){
+        await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:[grant.ruleId]});
+        grant.consumed=true;
+      }}catch{/* expiry remains armed */}
     });
   }
   end(tab:number):Promise<void> {return this.run(async()=>{this.tickets.delete(tab);await this.revoke(tab);});}

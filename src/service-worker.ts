@@ -560,7 +560,7 @@ async function migrateAndSyncRules(): Promise<void> {
 async function reconcileSchedules(): Promise<void> {
   const stored=await chrome.storage.local.get(SCHEDULE_KEY);
   if (!stored[SCHEDULE_KEY] || !Object.keys(stored[SCHEDULE_KEY]).length) {
-    await chrome.alarms.clear(SCHEDULE_ALARM); return;
+    if(await chrome.alarms.get(SCHEDULE_ALARM))await chrome.alarms.clear(SCHEDULE_ALARM); return;
   }
   try { await reconcileScheduledRules(); }
   finally {

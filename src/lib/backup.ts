@@ -15,6 +15,7 @@ import {
 import { runIndependentEffects } from "./independent-effects.js";
 import { localePreferenceFromStored } from "./i18n.js";
 import { restampRestoredState } from "./backup-restore-revisions.js";
+import { appendHistory, eventFor, HISTORY_KEY } from "./blocker-history.js";
 import { normalizeSchedules, SCHEDULE_KEY } from "./blocker-schedule.js";
 import type { SyncMeta } from "./chrome-sync.js";
 import { START_PAGE_SCHEMA_VERSION, RUNTIME_SCHEMA_VERSION, type StartPageSettings, type StartPageRuntimeState } from "./start-page-types.js";
@@ -63,7 +64,7 @@ const STORAGE_KEYS = [
 ] as const;
 
 const SNAPSHOT_KEYS = [...STORAGE_KEYS, LEGACY_BLOCKED_SITES_KEY, LEGACY_INSTANCE_RUNTIME_KEY] as const;
-const ROLLBACK_KEYS = [...SNAPSHOT_KEYS, PRE_IMPORT_BACKUP_KEY, DATA_REVISION_KEY, LOCAL_SYNC_META_KEY] as const;
+const ROLLBACK_KEYS = [...SNAPSHOT_KEYS, PRE_IMPORT_BACKUP_KEY, DATA_REVISION_KEY, LOCAL_SYNC_META_KEY, HISTORY_KEY] as const;
 
 export type BackupStorageKey = (typeof STORAGE_KEYS)[number];
 
@@ -485,6 +486,12 @@ export async function importBackup(value: unknown, options: BackupImportOptions 
       await markStartTabDataChanged(Math.max(restored.revision, options.dataRevisionAt ?? restored.revision));
       if (options.syncBaseline) {
         await chrome.storage.local.set({ [LOCAL_SYNC_META_KEY]: options.syncBaseline });
+      }
+      if(!chrome.extension?.inIncognitoContext){
+        const before=normalizeBlockedSites(current.blockedSites),after=normalizeBlockedSites(next.blockedSites);
+        const changes=[...after.filter(site=>!before.includes(site)).map(site=>eventFor(site,"added","restore")),
+          ...before.filter(site=>!after.includes(site)).map(site=>eventFor(site,"removed","restore"))];
+        if(changes.length)await chrome.storage.local.set({[HISTORY_KEY]:appendHistory(current[HISTORY_KEY],changes)});
       }
     } catch (error) {
       try {

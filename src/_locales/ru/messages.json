@@ -886,5 +886,8 @@
   },
   "accessCountdown": {
     "message": "Одноразовый доступ к {host} через {remaining} {unit}"
+  },
+  "historySource_restore": {
+    "message": "Восстановление резервной копии"
   }
 }

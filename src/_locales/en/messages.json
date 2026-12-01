@@ -1549,5 +1549,8 @@
   },
   "accessCountdown": {
     "message": "One-time access to {host} in {remaining} {unit}"
+  },
+  "historySource_restore": {
+    "message": "Backup restore"
   }
 }
