@@ -1537,5 +1537,17 @@
   },
   "historySource_access": {
     "message": "One-time access"
+  },
+  "accessReason": {
+    "message": "Reason for one-time access (required)"
+  },
+  "accessReasonRequired": {
+    "message": "Enter a reason before requesting access."
+  },
+  "accessOnce": {
+    "message": "Access once"
+  },
+  "accessCountdown": {
+    "message": "One-time access to {host} in {remaining} {unit}"
   }
 }

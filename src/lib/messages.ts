@@ -39,9 +39,11 @@ export type Message =
   | { type: "record-unblock"; host: string }
   | { type: "reset-stats" }
   | { type: "set-site-schedule"; host: string; schedule: import("./blocker-schedule.js").SiteSchedule | null; expected: import("./blocker-schedule.js").SiteSchedule | null }
-  | { type: "clear-blocker-history" };
+  | { type: "clear-blocker-history" }
+  | { type: "begin-one-time-access"; host: string; reason: string }
+  | { type: "finish-one-time-access" | "cancel-one-time-access"; host: string; token: string };
 
-export interface Ack { ok: boolean; error?: string; changed?: boolean; runtimeUpdatedAt?: number; savedSettings?: StartPageSettings; blockedUrl?: string; savedTasks?: LocalTask[]; savedLinkPage?: number; notificationFailed?: true }
+export interface Ack { accessToken?: string; ok: boolean; error?: string; changed?: boolean; runtimeUpdatedAt?: number; savedSettings?: StartPageSettings; blockedUrl?: string; savedTasks?: LocalTask[]; savedLinkPage?: number; notificationFailed?: true }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -71,6 +73,11 @@ export function isMessage(value: unknown): value is Message {
       return typeof value.host === "string" && value.host.length <= 2048
         && (value.popupTargetHost === undefined || (typeof value.popupTargetHost === "string"
           && value.popupTargetHost.length > 0 && value.popupTargetHost.length <= 2048));
+    case "begin-one-time-access":
+      return typeof value.host==="string"&&value.host.length<=2048&&typeof value.reason==="string"&&value.reason.trim().length>0&&value.reason.length<=500;
+    case "finish-one-time-access":
+    case "cancel-one-time-access":
+      return typeof value.host==="string"&&value.host.length<=2048&&isSafeIdentifier(value.token);
     case "set-site-schedule":
       return typeof value.host === "string" && value.host.length <= 2048 && (value.schedule === null || isRecord(value.schedule)) && (value.expected === null || isRecord(value.expected));
     case "clear-blocker-history": return true;

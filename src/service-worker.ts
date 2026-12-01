@@ -14,6 +14,7 @@ import {
   syncRules,
   unblockHost,
   setSiteSchedule,
+  blockedSiteForUrl,
 } from "./lib/blocklist.js";
 import {
   recordBlockedNavigation,
@@ -22,6 +23,7 @@ import {
   recordUnblockAfterCountdown,
   resetFocusStats,
 } from "./lib/focus-stats.js";
+import { OneTimeAccess } from "./lib/one-time-access.js";
 import { SCHEDULE_ALARM, SCHEDULE_KEY } from "./lib/blocker-schedule.js";
 import { appendHistory, eventFor, HISTORY_KEY, normalizeHistory } from "./lib/blocker-history.js";
 import { ownValue } from "./lib/dictionary.js";
@@ -77,6 +79,7 @@ const NEW_TAB_INTERNAL_SCHEMES = new Set([
 ]);
 
 interface HandlerResult {
+  accessToken?: string;
   changed?: boolean;
   runtimeUpdatedAt?: number;
   savedSettings?: StartPageSettings;
@@ -91,6 +94,16 @@ let statsJob: Promise<void> = Promise.resolve();
 let nativeTabJob: Promise<void> = Promise.resolve();
 const blockedNavigations = new BlockedNavigationRegistry(() => chrome.storage.session);
 const blockedPageUrl = (): string => chrome.runtime.getURL("blocked.html");
+const oneTimeAccess=new OneTimeAccess(
+  (sender,site)=>isCurrentBlockedPageSender(sender,blockedPageUrl(),site,id=>chrome.tabs.get(id),id=>chrome.webNavigation.getFrame({tabId:id,frameId:0})),
+  (tab,site)=>blockedNavigations.lookup(tab,site),
+  async(site,reason)=>withStorageLock("data-write",async()=>{
+    const snapshot=await chrome.storage.local.get(HISTORY_KEY);
+    await chrome.storage.local.set({[HISTORY_KEY]:appendHistory(snapshot[HISTORY_KEY],[eventFor(site,"access","access",Date.now(),reason)])});
+  }),
+  blockedSiteForUrl,
+);
+void oneTimeAccess.recover().catch(ignoreBackgroundError);
 
 const newTabRedirectGuard = new NewTabRedirectGuard({
   isEligible: (url) => !isStartTabUrl(url) && isBrowserNewTabUrl(url),
@@ -143,14 +156,22 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 chrome.tabs.onRemoved.addListener((tabId) => newTabRedirectGuard.cancel(tabId));
 chrome.tabs.onRemoved.addListener((tabId) => {
   void blockedNavigations.forget(tabId).catch(ignoreBackgroundError);
+  void oneTimeAccess.end(tabId).catch(ignoreBackgroundError);
 });
 
 chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   if (details.frameId !== 0 || !details.url || isBlockedPageNavigation(details.url, blockedPageUrl())) return;
-  void rememberIfBlocked(details.tabId, details.url).catch(ignoreBackgroundError);
+  void oneTimeAccess.observe(details.tabId,details.url).then(allowed=>allowed?undefined:rememberIfBlocked(details.tabId,details.url)).catch(ignoreBackgroundError);
 });
 
+chrome.webNavigation.onCommitted?.addListener(details=>{
+  if(details.frameId===0&&!isBlockedPageNavigation(details.url,blockedPageUrl()))void oneTimeAccess.end(details.tabId).catch(ignoreBackgroundError);
+});
+chrome.webNavigation.onErrorOccurred?.addListener(details=>{
+  if(details.frameId===0)void oneTimeAccess.end(details.tabId).catch(ignoreBackgroundError);
+});
 chrome.alarms.onAlarm.addListener((alarm) => {
+  if(oneTimeAccess.alarm(alarm.name))return;
   if (alarm.name === SCHEDULE_ALARM) { void reconcileSchedules().catch(ignoreBackgroundError); return; }
   const parsed = parseClockAlarmName(alarm.name);
   if (!parsed) return;
@@ -182,12 +203,15 @@ async function handle(message: Message, sender: chrome.runtime.MessageSender): P
     throw new Error("Blocked page mutation requires an active top-level document for the requested site");
   }
   switch (message.type) {
+    case "begin-one-time-access": return {accessToken:await oneTimeAccess.begin(sender,message.host,message.reason)};
+    case "finish-one-time-access": await oneTimeAccess.finish(sender,message.host,message.token); break;
+    case "cancel-one-time-access": await oneTimeAccess.cancel(sender,message.host,message.token); break;
     case "set-site-schedule": {
-      if (sender.url !== chrome.runtime.getURL("options.html") || sender.frameId !== 0) throw new Error("Options page required");
+      if (!sender.url || !isBlockedPageNavigation(sender.url,chrome.runtime.getURL("options.html")) || sender.frameId !== 0) throw new Error("Options page required");
       await setSiteSchedule(message.host, message.schedule, message.expected); break;
     }
     case "clear-blocker-history": {
-      if (sender.url !== chrome.runtime.getURL("options.html") || sender.frameId !== 0) throw new Error("Options page required");
+      if (!sender.url || !isBlockedPageNavigation(sender.url,chrome.runtime.getURL("options.html")) || sender.frameId !== 0) throw new Error("Options page required");
       await withStorageLock("data-write",()=>chrome.storage.local.set({[HISTORY_KEY]:normalizeHistory(null)})); break;
     }
     case "block": await blockHost(message.host, message.popupTargetHost); break;

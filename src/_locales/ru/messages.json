@@ -874,5 +874,17 @@
   },
   "historySource_access": {
     "message": "Одноразовый доступ"
+  },
+  "accessReason": {
+    "message": "Причина одноразового доступа (обязательно)"
+  },
+  "accessReasonRequired": {
+    "message": "Укажите причину перед запросом доступа."
+  },
+  "accessOnce": {
+    "message": "Открыть один раз"
+  },
+  "accessCountdown": {
+    "message": "Одноразовый доступ к {host} через {remaining} {unit}"
   }
 }

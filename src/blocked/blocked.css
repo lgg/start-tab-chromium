@@ -94,3 +94,6 @@ body {
   font-size: 16px;
   color: #fca5a5;
 }
+
+#accessReasonLabel:not([hidden]) { display:grid; gap:.4rem; text-align:left; width:min(100%,30rem); }
+#accessReason { font:inherit; padding:.5rem; border-radius:.4rem; resize:vertical; }
