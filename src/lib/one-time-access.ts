@@ -6,8 +6,8 @@ const PREFIX="blocker-access-expiry:";
 const RULE_START=1000000000;
 const RULE_END=RULE_START+10000;
 type Sender=chrome.runtime.MessageSender;
-interface Ticket {token:string;site:string;reason:string;documentId:string|undefined;url:string;started:number}
-interface Grant {ruleId:number;url:string;expires:number;observed:boolean;consumed:boolean}
+interface Ticket {token:string;site:string;reason:string;documentId:string|undefined;url:string;destination:string;started:number}
+interface Grant {ruleId:number;url:string;expires:number;observed:boolean;consumed:boolean;removing?:Promise<void>}
 export function normalizeAccessReason(value:unknown):string {
   if(typeof value!=="string"||!value.trim()||value.length>500)throw new Error("A reason of 1–500 characters is required");
   return value.trim();
@@ -35,7 +35,7 @@ export class OneTimeAccess {
   }
   private tab(sender:Sender):number {
     const id=sender.tab?.id;
-    if(chrome.extension?.inIncognitoContext||sender.tab?.incognito||typeof id!=="number"||id<0||sender.frameId!==0)throw new Error("One-time access requires a regular top-level tab");
+    if(chrome.extension?.inIncognitoContext||sender.tab?.incognito||typeof id!=="number"||!Number.isSafeInteger(id)||id<0||sender.frameId!==0)throw new Error("One-time access requires a regular top-level tab");
     return id;
   }
   private matches(t:Ticket,sender:Sender,site:string,token:string):boolean {
@@ -66,9 +66,11 @@ export class OneTimeAccess {
       if(!this.recovered)await this.recoverInternal();
       if(!this.recovered)throw new Error("Session rules unavailable");
       if(!await this.current(sender,site))throw new Error("Blocked document changed");
+      const original=await this.destination(tab,site);
+      if(!original||await this.active(original)!==site||!await this.current(sender,site))throw new Error("Original blocked navigation unavailable");
       if(this.grants.has(tab))throw new Error("A navigation grant is already active");
       const token=crypto.randomUUID();
-      this.tickets.set(tab,{token,site,reason:normalized,documentId:sender.documentId,url:sender.url!,started:performance.now()});
+      this.tickets.set(tab,{token,site,reason:normalized,documentId:sender.documentId,url:sender.url!,destination:original,started:performance.now()});
       return token;
     });
   }
@@ -84,11 +86,11 @@ export class OneTimeAccess {
       this.tickets.delete(tab);
       if(!await this.current(sender,site))throw new Error("Blocked document changed");
       const original=await this.destination(tab,site);
-      if(!original)throw new Error("Original navigation no longer available");
+      if(!original||original!==ticket.destination)throw new Error("Original navigation changed");
       const url=accessDestination(original,site);
       if(await this.active(url)!==site||!await this.current(sender,site))throw new Error("Blocking state changed");
       const rules=await chrome.declarativeNetRequest.getSessionRules();
-      const ids=new Set(rules.map(r=>r.id));let ruleId=RULE_START;
+      const ids=new Set([...rules.map(r=>r.id),...Array.from(this.grants.values(),g=>g.ruleId)]);let ruleId=RULE_START;
       while(ids.has(ruleId)&&ruleId<RULE_END)ruleId++;
       if(ruleId>=RULE_END)throw new Error("Session rule capacity reached");
       const regexFilter=exactAccessRegex(url);
@@ -106,13 +108,24 @@ export class OneTimeAccess {
         // Persist the grant before opening the destination. A storage
         // failure revokes the exception instead of silently losing its reason.
         await this.record(site,ticket.reason);
+        if(!await this.current(sender,site))throw new Error("Blocked document changed");
         await chrome.tabs.update(tab,{url:original});
       }catch(e){await this.revoke(tab);throw e;}
     });
   }
+  /** Begin removal on the request event itself, rather than queueing behind
+   * an unrelated grant's asynchronous work. All cleanup paths share the
+   * same in-flight promise so a recycled rule ID cannot be removed twice. */
+  private removeRule(grant:Grant):Promise<void>{
+    if(grant.consumed)return Promise.resolve();
+    if(grant.removing)return grant.removing;
+    const removal=chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:[grant.ruleId]})
+      .then(()=>{grant.consumed=true;}).finally(()=>{grant.removing=undefined;});
+    grant.removing=removal;return removal;
+  }
   private async revoke(tab:number):Promise<void> {
     const grant=this.grants.get(tab);if(!grant)return;
-    try{if(!grant.consumed)await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:[grant.ruleId]});}
+    try{await this.removeRule(grant);}
     catch(e){await chrome.alarms.create(PREFIX+tab,{when:Date.now()+GRANT_MS});throw e;}
     this.grants.delete(tab);await chrome.alarms.clear(PREFIX+tab);
   }
@@ -128,14 +141,10 @@ export class OneTimeAccess {
     grant.observed=true;
     return true;
   }
-  sent(tab:number,url:string):Promise<void> {
-    return this.run(async()=>{
-      const grant=this.grants.get(tab);if(!grant)return;
-      try{const u=new URL(url);u.hash="";if(!grant.consumed&&u.href===grant.url){
-        await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:[grant.ruleId]});
-        grant.consumed=true;
-      }}catch{/* expiry remains armed */}
-    });
+  async sent(tab:number,url:string):Promise<void> {
+    const grant=this.grants.get(tab);if(!grant)return;
+    try{const u=new URL(url);u.hash="";if(u.href===grant.url)await this.removeRule(grant);}
+    catch{/* expiry remains armed */}
   }
   end(tab:number):Promise<void> {return this.run(async()=>{this.tickets.delete(tab);await this.revoke(tab);});}
   alarm(name:string):boolean {

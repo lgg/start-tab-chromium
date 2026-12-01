@@ -96,6 +96,10 @@ await recordBlockedNavigation("example.com","fixture-navigation",timestamp);
 assert.equal(control.state[HISTORY_KEY].events.filter(e=>e.id==="fixture-navigation:attempted").length,1);
 assert.equal((await getFocusStats()).totals.blockHits,1);
 assert.equal(control.state[HISTORY_KEY].events.filter(e=>e.id==="fixture-navigation:avoided").length,1);
+await chrome.storage.local.set({[HISTORY_KEY]:normalizeHistory(null)});
+await recordBlockedNavigation("example.com","fixture-navigation",timestamp);
+assert.equal((await getFocusStats()).totals.blockHits,1);
+assert.equal(control.state[HISTORY_KEY].events.length,0);
 
 const sender={frameId:0,tab:{id:5},documentId:"doc",url:"https://extension.example/blocked.html?site=example.com"};
 let current=true;const recorded=[];

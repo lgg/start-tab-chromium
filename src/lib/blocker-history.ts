@@ -1,6 +1,7 @@
 /** Local-only event log; no URLs, sync or backup payload. */
 export const HISTORY_KEY="blockerHistory";
 export const HISTORY_PAGE_STATS_KEY="blockerShowPageStats";
+export const NAVIGATION_DEDUPE_KEY="blockerNavigationDedupe";
 export const HISTORY_LIMIT=10000;
 export const HISTORY_RETENTION=30*86400000;
 export type BlockerEventType="added"|"removed"|"attempted"|"avoided"|"access";
@@ -43,4 +44,15 @@ export function historySummary(history:BlockerHistory,site:string,now=Date.now()
   const events=filterHistory({...history,events:rollingHistory(history,now)},{site});
   return {attempted:events.filter(e=>e.type==="attempted").length,avoided:events.filter(e=>e.type==="avoided").length,
     access:events.filter(e=>e.type==="access").length,since:Math.max(history.since,now-86400000)};
+}
+
+/** A short local ledger keeps duplicate deliveries from incrementing aggregate
+ * counters even after the visible history is cleared or capped. No URLs. */
+export function navigationDedupe(value:unknown,now=Date.now()):Record<string,number>{
+  const result:Record<string,number>=Object.create(null);
+  if(!value||typeof value!=="object"||Array.isArray(value))return result;
+  const entries=Object.entries(value).filter(([id,at])=>id.length>0&&id.length<=180&&typeof at==="number"&&Number.isSafeInteger(at)&&at>=now-86400000&&at<=now)
+    .sort((a,b)=>Number(b[1])-Number(a[1])).slice(0,2048);
+  for(const [id,at] of entries)result[id]=at as number;
+  return result;
 }

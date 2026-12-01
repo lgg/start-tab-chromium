@@ -53,7 +53,7 @@ function clearCountdownTimer(): void {
 }
 
 function startCountdown(): void {
-  if (!pageActive || !host || countdownActive) return;
+  if (!pageActive || !host || countdownActive || startingAccess && !accessToken) return;
   countdownActive = true;
   errorEl.hidden = true;
   errorEl.textContent = "";
@@ -96,10 +96,11 @@ function cancelCountdown(): void {
 }
 
 function showUnblockFailed(): void {
+  const wasAccess=!!accessToken||startingAccess;
   cancelAccessTicket();
   if (!pageActive) return;
   clearCountdownTimer();
-  errorEl.textContent = i18n.t("failedToUnblock");
+  errorEl.textContent = i18n.t(wasAccess?"accessFailed":"failedToUnblock");
   errorEl.hidden = false;
   countdownActive = false;
   unblockEl.disabled = false;
@@ -148,6 +149,10 @@ async function finishUnblock(): Promise<void> {
   const redirectUrl = await redirectUrlAfterUnblock();
   if (!pageActive) return;
   const result = await requestUnblock();
+  if(result==="unchanged"&&pageActive){
+    const stored=await chrome.storage.local.get("blockerSchedules");
+    if(stored.blockerSchedules)await sendMessage({type:"reconcile-blocked-schedule",host});
+  }
   if (!pageActive) return;
   if (result === "failed") {
     showUnblockFailed();

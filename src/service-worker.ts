@@ -26,7 +26,7 @@ import {
 } from "./lib/focus-stats.js";
 import { OneTimeAccess } from "./lib/one-time-access.js";
 import { normalizeSchedules, SCHEDULE_ALARM, SCHEDULE_KEY } from "./lib/blocker-schedule.js";
-import { appendHistory, eventFor, HISTORY_KEY, HISTORY_PAGE_STATS_KEY, historySummary, normalizeHistory, type BlockerHistorySummary } from "./lib/blocker-history.js";
+import { appendHistory, eventFor, HISTORY_KEY, HISTORY_PAGE_STATS_KEY, NAVIGATION_DEDUPE_KEY, historySummary, navigationDedupe, normalizeHistory, type BlockerHistorySummary } from "./lib/blocker-history.js";
 import { ownValue } from "./lib/dictionary.js";
 import { getLocalePreference } from "./lib/i18n.js";
 import { withStorageLock } from "./lib/storage-lock.js";
@@ -608,9 +608,14 @@ chrome.windows?.onFocusChanged?.addListener(()=>void reconcileSchedules().catch(
 async function pruneHistory():Promise<void>{
   if(chrome.extension?.inIncognitoContext)return;
   await withStorageLock("data-write",async()=>{
-    const raw=(await chrome.storage.local.get(HISTORY_KEY))[HISTORY_KEY];
-    const next=normalizeHistory(raw);
+    const snapshot=await chrome.storage.local.get([HISTORY_KEY,NAVIGATION_DEDUPE_KEY]);
+    const raw=snapshot[HISTORY_KEY],next=normalizeHistory(raw);
     if(JSON.stringify(raw)!==JSON.stringify(next))await chrome.storage.local.set({[HISTORY_KEY]:next});
+    if(Object.hasOwn(snapshot,NAVIGATION_DEDUPE_KEY)){
+      const dedupe=navigationDedupe(snapshot[NAVIGATION_DEDUPE_KEY]);
+      if(Object.keys(dedupe).length)await chrome.storage.local.set({[NAVIGATION_DEDUPE_KEY]:dedupe});
+      else await chrome.storage.local.remove(NAVIGATION_DEDUPE_KEY);
+    }
   });
   await chrome.alarms.create("blocker-history-retention",{periodInMinutes:1440});
 }
