@@ -23,7 +23,8 @@ export function normalizeHistory(value:unknown,now=Date.now()):BlockerHistory {
 }
 export function appendHistory(value:unknown,events:BlockerEvent[],now=Date.now()):BlockerHistory {
   const current=normalizeHistory(value,now);
-  return normalizeHistory({...current,events:[...current.events,...events]},now);
+  const since=value===undefined||value===null?Math.min(current.since,...events.map(e=>e.at)):current.since;
+  return normalizeHistory({...current,since,events:[...current.events,...events]},now);
 }
 export function eventFor(site:string,type:BlockerEventType,source:string,at=Date.now(),reason?:string):BlockerEvent {
   return {id:crypto.randomUUID(),at,site,type,source,...(reason===undefined?{}:{reason})};

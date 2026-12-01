@@ -92,10 +92,11 @@ export class OneTimeAccess {
           condition:{tabIds:[tab],regexFilter,isUrlFilterCaseSensitive:true,resourceTypes:[chrome.declarativeNetRequest.ResourceType.MAIN_FRAME]},
         }]});
         if(!await this.current(sender,site))throw new Error("Blocked document changed");
+        // Persist the grant before opening the destination. A storage
+        // failure revokes the exception instead of silently losing its reason.
+        await this.record(site,ticket.reason);
         await chrome.tabs.update(tab,{url:original});
       }catch(e){await this.revoke(tab);throw e;}
-      // This is a grant event, not a proof of a successful visit.
-      await this.record(site,ticket.reason);
     });
   }
   private async revoke(tab:number):Promise<void> {
@@ -110,6 +111,12 @@ export class OneTimeAccess {
       let normalized="";try{const u=new URL(url);u.hash="";normalized=u.href;}catch{/* revoke */}
       if(grant.expires<=Date.now()||normalized!==grant.url){await this.revoke(tab);return false;}
       return true;
+    });
+  }
+  sent(tab:number,url:string):Promise<void> {
+    return this.run(async()=>{
+      const grant=this.grants.get(tab);if(!grant)return;
+      try{const u=new URL(url);u.hash="";if(u.href===grant.url)await this.revoke(tab);}catch{/* expiry remains armed */}
     });
   }
   end(tab:number):Promise<void> {return this.run(async()=>{this.tickets.delete(tab);await this.revoke(tab);});}

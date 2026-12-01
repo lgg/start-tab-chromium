@@ -249,6 +249,11 @@ export async function blockedSiteForUrl(url: string): Promise<string | null> {
   return matchingBlockedSite(host, await activeSites(sites));
 }
 
+export async function configuredBlockedSiteForUrl(url: string): Promise<string | null> {
+  const host=hostFromUrl(url);
+  return host?matchingBlockedSite(host,await getBlockedSites()):null;
+}
+
 export async function isBlocked(url: string): Promise<boolean> {
   return (await blockedSiteForUrl(url)) !== null;
 }
@@ -569,6 +574,16 @@ async function replaceDynamicRules(
       if (attempt >= MAX_DNR_RECONCILE_ATTEMPTS) throw error;
     }
   }
+}
+
+export async function reconcileScheduledRules():Promise<void> {
+  await migrateLegacyStorage();
+  await runMutation(async()=>{
+    const sites=await readBlockedSites();
+    const all=await chrome.declarativeNetRequest.getDynamicRules();
+    const expected=buildRules(await activeSites(sites),new Set(foreignDynamicRules(all).map(r=>r.id)));
+    if(!dynamicRulesEqual(blocklistDynamicRules(all),expected))await replaceDynamicRules(sites,all);
+  });
 }
 
 export async function syncRulesInCurrentTransaction(): Promise<void> {

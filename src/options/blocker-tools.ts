@@ -14,7 +14,7 @@ function field(name:string,input:HTMLElement):HTMLLabelElement {
 }
 function input(type:string,value=""):HTMLInputElement {const i=node("input");i.type=type;i.value=value;return i;}
 function minutes(value:string):number {
-  if(!/^\d{2}:\d{2}$/.test(value))throw new Error("Invalid time");
+  if(!/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(value))throw new Error("Invalid time");
   const [h,m]=value.split(":").map(Number);return h!*60+m!;
 }
 function time(value:number):string {return String(Math.floor(value/60)).padStart(2,"0")+":"+String(value%60).padStart(2,"0");}
@@ -41,7 +41,8 @@ export function scheduleControl(site:string,schedule:SiteSchedule|undefined,i18n
         const label=new Intl.DateTimeFormat(i18n.locale,{weekday:"short",timeZone:"UTC"}).format(new Date(Date.UTC(2024,0,7+d)));
         row.append(field(label,c));return c;
       });
-      const start=input("time",time(v?.start??540)),end=input("time",time(v?.end===1440?0:v?.end??1080));
+      const start=input("time",time(v?.start??540)),end=input("text",time(v?.end??1080));
+      end.placeholder="HH:MM / 24:00";end.pattern="(?:[01]\\d|2[0-3]):[0-5]\\d|24:00";
       start.required=end.required=true;
       row.append(field(i18n.t("scheduleStart"),start),field(i18n.t("scheduleEnd"),end),control(i18n.t("scheduleRemove"),()=>row.remove()));
       readers.set(row,()=>({days:days.flatMap((c,d)=>c.checked?[d]:[]),start:minutes(start.value),end:minutes(end.value)}));intervals.append(row);

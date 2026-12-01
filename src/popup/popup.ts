@@ -3,7 +3,7 @@
  * from the blocklist. Mutations are routed through the service worker.
  */
 
-import { blockedSiteForUrl, getBlockedSites } from "../lib/blocklist.js";
+import { blockedSiteForUrl, configuredBlockedSiteForUrl, getBlockedSites } from "../lib/blocklist.js";
 import {
   loadI18n,
   setLocalePreference,
@@ -39,7 +39,7 @@ async function getActiveTab(): Promise<chrome.tabs.Tab | undefined> {
 }
 
 async function getActiveTarget(): Promise<PopupTarget | null> {
-  return readStablePopupTarget(getActiveTab, blockedSiteForUrl);
+  return readStablePopupTarget(getActiveTab, configuredBlockedSiteForUrl);
 }
 
 function show(el: HTMLElement, text?: string): void {
@@ -136,6 +136,10 @@ async function render(): Promise<void> {
   show(primaryEl, i18n.t(target.blockedHost ? "removeFromBlocklist" : "blockThisSite"));
   primaryEl.disabled = actionPending || blocklistNeedsRefresh;
   primaryEl.onclick = () => void mutateDisplayedTarget(target).catch(showError);
+  if(target.blockedHost){
+    const active=await blockedSiteForUrl("https://"+target.host+"/");
+    if(generation===renderGeneration&&!active)show(noteEl,i18n.t("scheduleInactive"));
+  }
 }
 
 async function mutateDisplayedTarget(expected: PopupTarget): Promise<void> {

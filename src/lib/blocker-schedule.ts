@@ -73,23 +73,49 @@ export function scheduleActive(schedule: SiteSchedule | undefined, at: Date): bo
 export function activeScheduledSites(sites: string[], schedules: SiteSchedules, at=new Date()): string[] {
   return sites.filter(site=>scheduleActive(Object.hasOwn(schedules,site)?schedules[site]:undefined,at));
 }
-/** Scan local-minute boundaries so skipped/repeated DST hours use actual instants. */
+/** Enumerate actual instants at local-time boundaries, including repeated
+ * and skipped DST times. Consider explicit distant dates without scanning
+ * every intervening minute. */
 export function nextScheduleTransition(schedule: SiteSchedule, at: Date): number | undefined {
-  const now=at.getTime(), initial=scheduleActive(schedule,at);
-  let candidate: number | undefined;
-  if (schedule.until !== undefined && schedule.until>now) candidate=schedule.until;
-  const dates=[now];
-  for (const key of [schedule.from,schedule.through,...schedule.exceptions]) if (key) {
-    const t=new Date(key+"T00:00:00").getTime();
-    if (t>now) dates.push(t-60000);
+  const now=at.getTime();
+  if(!Number.isFinite(now))return undefined;
+  const days=new Map<string,Date>();
+  const addDays=(d:Date,count:number)=>{
+    for(let i=0;i<count;i++){
+      const day=new Date(d.getFullYear(),d.getMonth(),d.getDate()+i,12);
+      if(Number.isFinite(day.getTime()))days.set(dateKey(day),day);
+    }
+  };
+  addDays(at,9);
+  for(const key of [schedule.from,schedule.through,...schedule.exceptions]){
+    if(!key)continue;
+    const date=new Date(key+"T12:00:00");
+    if(date.getTime()>=now-2*86400000)addDays(date,9);
   }
-  // An ordinary weekly pattern changes within eight days. Also inspect
-  // explicit future date boundaries, even outside that horizon.
-  for (const start of dates) {
-    const first=Math.max(Math.floor(now/60000)*60000+60000,Math.floor(start/60000)*60000);
-    for(let t=first;t<=first+8*86400000 && (candidate===undefined||t<candidate);t+=60000) {
-      if(scheduleActive(schedule,new Date(t))!==initial) {candidate=t;break;}
+  const candidates=new Set<number>();
+  if(schedule.until!==undefined)candidates.add(schedule.until);
+  const minutes=new Set([0,1440,...schedule.intervals.flatMap(i=>[i.start,i.end])]);
+  for(const day of days.values()){
+    const y=day.getFullYear(),m=day.getMonth(),d=day.getDate();
+    const start=new Date(y,m,d).getTime(),end=new Date(y,m,d+1).getTime();
+    const offsets=new Set([new Date(start).getTimezoneOffset(),new Date(end).getTimezoneOffset()]);
+    for(const minute of minutes){
+      const local=new Date(y,m,d,0,minute);
+      candidates.add(local.getTime());
+      for(const offset of offsets)candidates.add(Date.UTC(y,m,d,0,minute)+offset*60000);
+    }
+    // An offset jump can cross an interval boundary without representing
+    // that wall-clock minute. Locate the transition to minute precision.
+    let previous=start,offset=new Date(start).getTimezoneOffset();
+    for(let t=start+3600000;t<=end+3600000;t+=3600000){
+      const current=new Date(t).getTimezoneOffset();
+      if(current!==offset){
+        let lo=previous,hi=t;
+        while(hi-lo>60000){const mid=Math.floor((lo+hi)/120000)*60000;if(mid<=lo)break;if(new Date(mid).getTimezoneOffset()===offset)lo=mid;else hi=mid;}
+        candidates.add(hi);
+      }
+      previous=t;offset=current;
     }
   }
-  return candidate!==undefined && scheduleActive(schedule,new Date(candidate))!==initial?candidate:undefined;
+  return [...candidates].filter(t=>t>now).sort((a,b)=>a-b).find(t=>scheduleActive(schedule,new Date(t-1))!==scheduleActive(schedule,new Date(t)));
 }

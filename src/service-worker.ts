@@ -15,6 +15,7 @@ import {
   unblockHost,
   setSiteSchedule,
   blockedSiteForUrl,
+  reconcileScheduledRules,
 } from "./lib/blocklist.js";
 import {
   recordBlockedNavigation,
@@ -24,7 +25,7 @@ import {
   resetFocusStats,
 } from "./lib/focus-stats.js";
 import { OneTimeAccess } from "./lib/one-time-access.js";
-import { SCHEDULE_ALARM, SCHEDULE_KEY } from "./lib/blocker-schedule.js";
+import { normalizeSchedules, SCHEDULE_ALARM, SCHEDULE_KEY } from "./lib/blocker-schedule.js";
 import { appendHistory, eventFor, HISTORY_KEY, normalizeHistory } from "./lib/blocker-history.js";
 import { ownValue } from "./lib/dictionary.js";
 import { getLocalePreference } from "./lib/i18n.js";
@@ -161,9 +162,13 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 
 chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   if (details.frameId !== 0 || !details.url || isBlockedPageNavigation(details.url, blockedPageUrl())) return;
-  void oneTimeAccess.observe(details.tabId,details.url).then(allowed=>allowed?undefined:rememberIfBlocked(details.tabId,details.url)).catch(ignoreBackgroundError);
+  void oneTimeAccess.observe(details.tabId,details.url).then(allowed=>allowed?undefined:rememberIfBlocked(details.tabId,details.url,details.timeStamp)).catch(ignoreBackgroundError);
 });
 
+// onSendHeaders is observed after DNR has made its request decision.
+chrome.webRequest?.onSendHeaders?.addListener(details=>{
+  if(details.tabId>=0&&details.type==="main_frame")void oneTimeAccess.sent(details.tabId,details.url).catch(ignoreBackgroundError);
+},{urls:["<all_urls>"],types:["main_frame"]});
 chrome.webNavigation.onCommitted?.addListener(details=>{
   if(details.frameId===0&&!isBlockedPageNavigation(details.url,blockedPageUrl()))void oneTimeAccess.end(details.tabId).catch(ignoreBackgroundError);
 });
@@ -172,6 +177,7 @@ chrome.webNavigation.onErrorOccurred?.addListener(details=>{
 });
 chrome.alarms.onAlarm.addListener((alarm) => {
   if(oneTimeAccess.alarm(alarm.name))return;
+  if(alarm.name==="blocker-history-retention"){void pruneHistory().catch(ignoreBackgroundError);return;}
   if (alarm.name === SCHEDULE_ALARM) { void reconcileSchedules().catch(ignoreBackgroundError); return; }
   const parsed = parseClockAlarmName(alarm.name);
   if (!parsed) return;
@@ -516,7 +522,7 @@ function isBrowserNewTabUrl(url: string): boolean {
   }
 }
 
-async function rememberIfBlocked(tabId: number, url: string): Promise<void> {
+async function rememberIfBlocked(tabId: number, url: string, timestamp?: number): Promise<void> {
   let matched: string | null = null;
   try {
     await blockedNavigations.observe(tabId, url, async (destination) => {
@@ -526,13 +532,11 @@ async function rememberIfBlocked(tabId: number, url: string): Promise<void> {
   } finally {
     // Preserve statistics independently if session storage failed after
     // matching/remembering the host in the existing local transaction.
-    if (matched) await runStatsJob(async()=>{
-      await recordBlockedNavigation(matched!);
-      if (!chrome.extension?.inIncognitoContext) await withStorageLock("data-write",async()=>{
-        const snapshot=await chrome.storage.local.get(HISTORY_KEY);
-        await chrome.storage.local.set({[HISTORY_KEY]:appendHistory(snapshot[HISTORY_KEY],[eventFor(matched!,"attempted","navigation")])});
-      });
-    });
+    if (matched) {
+      const at=typeof timestamp==="number"&&Number.isFinite(timestamp)?Math.floor(timestamp):Date.now();
+      const id="nav:"+tabId+":"+(timestamp??crypto.randomUUID());
+      await runStatsJob(()=>recordBlockedNavigation(matched!,id,at));
+    }
   }
 }
 
@@ -558,11 +562,28 @@ async function reconcileSchedules(): Promise<void> {
   if (!stored[SCHEDULE_KEY] || !Object.keys(stored[SCHEDULE_KEY]).length) {
     await chrome.alarms.clear(SCHEDULE_ALARM); return;
   }
-  await syncRules();
-  // Recheck local wall time at least once per minute, including clock jumps.
-  await chrome.alarms.create(SCHEDULE_ALARM,{when:Math.floor(Date.now()/60000)*60000+60000});
+  try { await reconcileScheduledRules(); }
+  finally {
+    // Re-arm even if a transient DNR failure prevented this reconciliation.
+    const now=Date.now();
+    const schedules=normalizeSchedules(stored[SCHEDULE_KEY],Object.keys(stored[SCHEDULE_KEY]));
+    const expiries=Object.values(schedules).map(s=>s.until).filter((t):t is number=>typeof t==="number"&&t>now);
+    await chrome.alarms.create(SCHEDULE_ALARM,{when:Math.min(Math.floor(now/60000)*60000+60000,...expiries)});
+  }
 }
 chrome.storage.onChanged?.addListener((changes,area)=>{
   if(area==="local" && Object.hasOwn(changes,SCHEDULE_KEY)) void reconcileSchedules().catch(ignoreBackgroundError);
 });
 void reconcileSchedules().catch(ignoreBackgroundError);
+
+async function pruneHistory():Promise<void>{
+  if(chrome.extension?.inIncognitoContext)return;
+  await withStorageLock("data-write",async()=>{
+    const raw=(await chrome.storage.local.get(HISTORY_KEY))[HISTORY_KEY];
+    const next=normalizeHistory(raw);
+    if(JSON.stringify(raw)!==JSON.stringify(next))await chrome.storage.local.set({[HISTORY_KEY]:next});
+  });
+  await chrome.alarms.create("blocker-history-retention",{periodInMinutes:1440});
+}
+chrome.runtime.onInstalled.addListener(()=>void pruneHistory().catch(ignoreBackgroundError));
+chrome.runtime.onStartup.addListener(()=>void pruneHistory().catch(ignoreBackgroundError));
