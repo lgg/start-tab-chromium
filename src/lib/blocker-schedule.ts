@@ -68,7 +68,8 @@ export function scheduleActive(schedule: SiteSchedule | undefined, at: Date): bo
   };
   if (!schedule.intervals.length) return inRange(at);
   const minute=at.getHours()*60+at.getMinutes();
-  const previous=new Date(at.getTime()); previous.setDate(previous.getDate()-1);
+  // Noon avoids normalizing a nonexistent wall-clock time on DST changes.
+  const previous=new Date(at.getFullYear(),at.getMonth(),at.getDate()-1,12);
   return schedule.intervals.some(i => i.start < i.end
     ? inRange(at) && i.days.includes(at.getDay()) && minute >= i.start && minute < i.end
     : (inRange(at) && i.days.includes(at.getDay()) && minute >= i.start)
@@ -82,7 +83,7 @@ export function activeScheduledSites(sites: string[], schedules: SiteSchedules, 
  * every intervening minute. */
 export function nextScheduleTransition(schedule: SiteSchedule, at: Date): number | undefined {
   const now=at.getTime();
-  if(!Number.isFinite(now))return undefined;
+  if(!Number.isFinite(now)||schedule.until!==undefined&&schedule.until<=now)return undefined;
   const days=new Map<string,Date>();
   const addDays=(d:Date,count:number)=>{
     for(let i=0;i<count;i++){

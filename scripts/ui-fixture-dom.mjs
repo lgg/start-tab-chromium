@@ -83,7 +83,7 @@ export function browserEvent() {
 export function installChrome(initial = {}) {
   const state = structuredClone(initial);
   const messages = [], calls = [], alarms = new Map();
-  let rules = [];
+  let rules = [], sessionRules = [];
   const copy = v => structuredClone(v);
   function area(data) {
     return {
@@ -109,13 +109,18 @@ export function installChrome(initial = {}) {
     history: { search: async () => [{ title: "History", url: "https://history.example/" }, { title: "Internal", url: "chrome://settings/" }], onVisitRemoved: browserEvent(), onVisited: browserEvent() },
     identity: { getAuthToken: async () => ({ token: "test-token" }), removeCachedAuthToken: async () => {} },
     i18n: { getUILanguage: () => "en", getMessage: k => k },
-    webNavigation: { onBeforeNavigate: browserEvent(), getFrame: async () => ({ url: control.tab.url, documentId: "doc", documentLifecycle: "active" }) },
+    webRequest: { onSendHeaders: browserEvent() },
+    windows: { onFocusChanged: browserEvent() },
+    webNavigation: { onBeforeNavigate: browserEvent(), onCommitted: browserEvent(), onErrorOccurred: browserEvent(), getFrame: async () => ({ url: control.tab.url, documentId: "doc", documentLifecycle: "active" }) },
     alarms: { onAlarm: browserEvent(), getAll: async () => [...alarms.values()], get: async name => alarms.get(name), clear: async name => alarms.delete(name),
       create: async (name, info) => { alarms.set(name, { name, scheduledTime: info.when ?? Date.now() }); } },
     notifications: { create: async (...args) => { calls.push(["notification", ...args]); return "notification"; } },
     declarativeNetRequest: {
       RuleActionType: { ALLOW: "allow", ALLOW_ALL_REQUESTS: "allowAllRequests", BLOCK: "block", MODIFY_HEADERS: "modifyHeaders", REDIRECT: "redirect", UPGRADE_SCHEME: "upgradeScheme" },
       ResourceType: { MAIN_FRAME: "main_frame" }, MAX_NUMBER_OF_UNSAFE_DYNAMIC_RULES: 5000, MAX_NUMBER_OF_DYNAMIC_RULES: 30000,
+      getSessionRules: async () => copy(sessionRules),
+      updateSessionRules: async ({removeRuleIds=[],addRules=[]}) => {sessionRules=[...sessionRules.filter(r=>!removeRuleIds.includes(r.id)),...copy(addRules)];},
+      isRegexSupported: async () => ({isSupported:true}),
       getDynamicRules: async () => copy(rules),
       updateDynamicRules: async ({ removeRuleIds = [], addRules = [] }) => { rules = [...rules.filter(r => !removeRuleIds.includes(r.id)), ...copy(addRules)]; },
     },

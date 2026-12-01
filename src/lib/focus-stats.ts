@@ -249,7 +249,7 @@ export async function recordBlockedNavigation(host: string, navigationId?: strin
     const clockNow = Date.now();
     const now=typeof occurredAt==="number"&&Number.isSafeInteger(occurredAt)&&occurredAt>=0&&occurredAt<=clockNow?occurredAt:clockNow;
     const historyEnabled=!!navigationId&&!chrome.extension?.inIncognitoContext;
-    const local=historyEnabled?await chrome.storage.local.get([HISTORY_KEY,NAVIGATION_DEDUPE_KEY]):{};
+    const local:Record<string,unknown>=historyEnabled?await chrome.storage.local.get([HISTORY_KEY,NAVIGATION_DEDUPE_KEY]):{};
     const historyRaw=local[HISTORY_KEY];
     const history=historyEnabled?normalizeHistory(historyRaw,clockNow):undefined;
     const seen=navigationDedupe(local[NAVIGATION_DEDUPE_KEY],clockNow);

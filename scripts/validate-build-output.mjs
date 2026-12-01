@@ -28,6 +28,7 @@ assert.equal(manifest.manifest_version, 3, "Build manifest must remain Manifest 
 const packageJson = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
 assert.equal(manifest.version, packageJson.version, "Build manifest version must match package version");
 assert.equal(manifest.background?.service_worker, "service-worker.js", "Service worker output must be wired");
+for(const permission of ["webRequest","webNavigation","declarativeNetRequest","alarms","storage"])assert.ok(manifest.permissions?.includes(permission),`${variant} blocker requires ${permission}`);
 const configuredGoogleClientId = process.env.GOOGLE_OAUTH_CLIENT_ID?.trim() ?? "";
 if (googleEnabled) {
   assert.equal(isValidGoogleOAuthClientId(configuredGoogleClientId), true,
@@ -100,6 +101,20 @@ assert.ok(optionsSource.includes("chrome_url_overrides"),
   "options.js must detect whether the selected build actually contains the Start Tab page");
 
 const serviceWorkerSource = await readFile(path.join(outdir, "service-worker.js"), "utf8");
+const blockedSource=await readFile(path.join(outdir,"blocked.js"),"utf8");
+const blockedHtml=await readFile(path.join(outdir,"blocked.html"),"utf8");
+for(const marker of ["begin-one-time-access","finish-one-time-access","cancel-one-time-access","blocked-history-summary","reconcile-blocked-schedule"]){
+  assert.ok(blockedSource.includes(marker),`${variant} blocked page must use ${marker}`);
+  assert.ok(serviceWorkerSource.includes(marker),`${variant} worker must support ${marker}`);
+}
+for(const marker of ["set-site-schedule","clear-blocker-history","set-blocker-page-stats"]){
+  assert.ok(optionsSource.includes(marker),`${variant} Options must use ${marker}`);
+  assert.ok(serviceWorkerSource.includes(marker),`${variant} worker must support ${marker}`);
+}
+for(const id of ["accessReason","accessOnce","blockedHistorySummary"])assert.ok(blockedHtml.includes(`id="${id}"`),`${variant} blocked page missing ${id}`);
+for(const lang of ["en","ru"]){const catalog=JSON.parse(await readFile(path.join(outdir,"_locales",lang,"messages.json"),"utf8"));
+  for(const key of ["scheduleEdit","accessOnce","accessReason","blockerHistory","blockedHistorySummary"])assert.ok(catalog[key]?.message,`${variant}/${lang} missing ${key}`);
+}
 for (const marker of ["complete-clock", "clock-action", "reset-clocks", "runtime-note", "runtime-tasks", "runtime-link-page", "delete-instance-runtime", "record-unblock", "reset-stats", "replace-blocked-sites", "open-native-new-tab", "reset-start-page", "replace-start-page-settings"]) {
   assert.ok(serviceWorkerSource.includes(marker), `service-worker.js must own ${marker}`);
 }

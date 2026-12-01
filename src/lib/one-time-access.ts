@@ -7,7 +7,7 @@ const RULE_START=1000000000;
 const RULE_END=RULE_START+10000;
 type Sender=chrome.runtime.MessageSender;
 interface Ticket {token:string;site:string;reason:string;documentId:string|undefined;url:string;destination:string;started:number}
-interface Grant {ruleId:number;url:string;expires:number;observed:boolean;consumed:boolean;removing?:Promise<void>}
+interface Grant {ruleId:number;url:string;expires:number;observed:boolean;consumed:boolean;invalidated:boolean;removing?:Promise<void>}
 export function normalizeAccessReason(value:unknown):string {
   if(typeof value!=="string"||!value.trim()||value.length>500)throw new Error("A reason of 1–500 characters is required");
   return value.trim();
@@ -98,17 +98,18 @@ export class OneTimeAccess {
       if(!support.isSupported)throw new Error("Destination cannot be scoped safely");
       const expires=Date.now()+GRANT_MS;
       await chrome.alarms.create(PREFIX+tab,{when:expires});
-      this.grants.set(tab,{ruleId,url,expires,observed:false,consumed:false});
+      const grant:Grant={ruleId,url,expires,observed:false,consumed:false,invalidated:false};
+      this.grants.set(tab,grant);
       try{
         await chrome.declarativeNetRequest.updateSessionRules({addRules:[{
           id:ruleId,priority:10000,action:{type:chrome.declarativeNetRequest.RuleActionType.ALLOW},
           condition:{tabIds:[tab],regexFilter,isUrlFilterCaseSensitive:true,resourceTypes:[chrome.declarativeNetRequest.ResourceType.MAIN_FRAME]},
         }]});
-        if(await this.active(url)!==site||!await this.current(sender,site))throw new Error("Blocking state or document changed");
+        if(grant.invalidated||await this.active(url)!==site||!await this.current(sender,site)||grant.invalidated)throw new Error("Blocking state or document changed");
         // Persist the grant before opening the destination. A storage
         // failure revokes the exception instead of silently losing its reason.
         await this.record(site,ticket.reason);
-        if(!await this.current(sender,site))throw new Error("Blocked document changed");
+        if(grant.invalidated||!await this.current(sender,site)||grant.invalidated)throw new Error("Blocked document changed");
         await chrome.tabs.update(tab,{url:original});
       }catch(e){await this.revoke(tab);throw e;}
     });
@@ -135,7 +136,8 @@ export class OneTimeAccess {
     const grant=this.grants.get(tab);
     if(!grant){this.tickets.delete(tab);return false;}
     let normalized="";try{const u=new URL(url);u.hash="";normalized=u.href;}catch{/* revoke */}
-    if(grant.expires<=Date.now()||normalized!==grant.url||grant.observed){
+    if(grant.invalidated||grant.expires<=Date.now()||normalized!==grant.url||grant.observed){
+      grant.invalidated=true;
       void this.end(tab).catch(()=>undefined);return false;
     }
     grant.observed=true;
@@ -146,7 +148,11 @@ export class OneTimeAccess {
     try{const u=new URL(url);u.hash="";if(u.href===grant.url)await this.removeRule(grant);}
     catch{/* expiry remains armed */}
   }
-  end(tab:number):Promise<void> {return this.run(async()=>{this.tickets.delete(tab);await this.revoke(tab);});}
+  end(tab:number):Promise<void> {
+    this.tickets.delete(tab);
+    const grant=this.grants.get(tab);if(grant)grant.invalidated=true;
+    return this.run(async()=>{this.tickets.delete(tab);await this.revoke(tab);});
+  }
   alarm(name:string):boolean {
     if(!name.startsWith(PREFIX))return false;
     const tab=Number(name.slice(PREFIX.length));
