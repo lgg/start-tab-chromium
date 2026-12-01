@@ -163,7 +163,7 @@ assert.match(options, /preserveGeneral && generalDraft \? generalDraft\.root : r
 assert.match(options, /expectedSettingsUpdatedAt: baseSettings\.updatedAt/);
 assert.match(options, /expectedRuntimeUpdatedAt: baseRuntimeUpdatedAt/);
 assert.match(options, /createCustomThemeDraft\(settings,[\s\S]*saveNewCustomTheme\(edited\)/);
-assert.match(options, /const \{ settings: nextSettings, runtime: nextRuntime, localePreference: nextLocale \} = await getStartPageViewSnapshot\(\);[\s\S]*const nextSites = await getBlockedSites\(\);[\s\S]*settings = nextSettings/);
+assert.match(options, /const \{ settings: nextSettings, runtime: nextRuntime, localePreference: nextLocale \} = await getStartPageViewSnapshot\(\);[\s\S]*const blockerData=await getBlockerViewSnapshot\(\);[\s\S]*settings = nextSettings/);
 assert.doesNotMatch(options, /await getLocalePreference\(\)/, "Options must not independently read the locale after releasing the layout lock");
 assert.match(runtime, /const stored = await chrome\.storage\.local\.get\(\[START_PAGE_SETTINGS_KEY, START_PAGE_RUNTIME_KEY, LEGACY_INSTANCE_RUNTIME_KEY, LOCALE_OVERRIDE_KEY\]\)/);
 assert.match(runtime, /return \{ settings, runtime, localePreference: localePreferenceFromStored\(stored\[LOCALE_OVERRIDE_KEY\]\) \}/);
