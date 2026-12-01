@@ -19,6 +19,8 @@ The exception uses a high-priority DNR session allow rule, removed when the main
 ## Detailed event history
 Options displays local events with site, event type, source, timestamp and (only for a one-time grant) the supplied reason. Additions/removals are successful blocklist state changes; attempted visits are matching main-frame navigation events. Avoided visits follow the existing aggregate deduplication interval and are an estimate, not proof the user abandoned a visit. Access events represent a granted exception, not successful page delivery. Existing aggregate counters/time-saved estimates remain independent of the detailed retention window.
 
+Enable the optional per-site summary on the blocked page in Options. It shows rolling counts only, never reasons or the detailed log. The preference is local-only.
+
 Filter by exact domain, local date/time range (start inclusive, end exclusive), and event type; counts are available by site, day and site/day, plus the rolling 24-hour window. The displayed coverage start marks the retained history boundary. No historical events are fabricated from aggregate statistics. Duplicate navigation event IDs are suppressed in the retained log.
 
 The history is limited to 30 days or 10,000 events, whichever is reached first, and can be cleared independently. Daily/startup cleanup and writes prune expired records. History and reasons are excluded from JSON exports and both sync mechanisms; backup restore leaves the existing local history in place and records successful blocklist differences. History does not store destination URLs or query strings; the pre-existing last-blocked-URL feature has its own backup policy. No detailed history is recorded from the split incognito worker.

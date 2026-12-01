@@ -196,6 +196,10 @@ async function init(): Promise<void> {
   const active = host ? await blockedHostIsActive() : false;
   if (!pageActive) return;
   if (host && !active) {
+    // A missed schedule alarm may have left a stale redirect rule. Repair
+    // it before returning to the site instead of bouncing in a loop.
+    const scheduleStored=await chrome.storage.local.get("blockerSchedules");
+    if(scheduleStored.blockerSchedules)await sendMessage({type:"reconcile-blocked-schedule",host});
     const redirectUrl = await redirectUrlAfterUnblock();
     if (pageActive) location.replace(redirectUrl);
     return;
@@ -204,6 +208,13 @@ async function init(): Promise<void> {
   unblockEl.addEventListener("click", startCountdown);
   cancelEl.addEventListener("click", cancelCountdown);
   renderMessage();
+  const summaryEl=document.getElementById("blockedHistorySummary");
+  if(summaryEl&&host)void chrome.storage.local.get("blockerShowPageStats").then(stored=>stored.blockerShowPageStats===true?sendMessage({type:"blocked-history-summary",host}):{}).then((ack)=>{
+    const s="historySummary" in ack?ack.historySummary:undefined;
+    if(!pageActive||!s)return;
+    summaryEl.textContent=i18n.t("blockedHistorySummary",{attempted:s.attempted,avoided:s.avoided,access:s.access})+" · "+new Date(s.since).toLocaleString(i18n.locale);
+    summaryEl.hidden=false;
+  }).catch(()=>undefined);
   if(accessButton&&reasonInput&&reasonLabel&&reasonText&&host&&!chrome.extension?.inIncognitoContext){
     reasonText.textContent=i18n.t("accessReason");reasonLabel.hidden=false;accessButton.hidden=false;accessButton.disabled=false;
     accessButton.textContent=i18n.t("accessOnce");accessButton.addEventListener("click",()=>void beginAccess());

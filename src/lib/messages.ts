@@ -40,10 +40,12 @@ export type Message =
   | { type: "reset-stats" }
   | { type: "set-site-schedule"; host: string; schedule: import("./blocker-schedule.js").SiteSchedule | null; expected: import("./blocker-schedule.js").SiteSchedule | null }
   | { type: "clear-blocker-history" }
+  | { type: "set-blocker-page-stats"; enabled: boolean }
+  | { type: "blocked-history-summary" | "reconcile-blocked-schedule"; host: string }
   | { type: "begin-one-time-access"; host: string; reason: string }
   | { type: "finish-one-time-access" | "cancel-one-time-access"; host: string; token: string };
 
-export interface Ack { accessToken?: string; ok: boolean; error?: string; changed?: boolean; runtimeUpdatedAt?: number; savedSettings?: StartPageSettings; blockedUrl?: string; savedTasks?: LocalTask[]; savedLinkPage?: number; notificationFailed?: true }
+export interface Ack { historySummary?: import("./blocker-history.js").BlockerHistorySummary; accessToken?: string; ok: boolean; error?: string; changed?: boolean; runtimeUpdatedAt?: number; savedSettings?: StartPageSettings; blockedUrl?: string; savedTasks?: LocalTask[]; savedLinkPage?: number; notificationFailed?: true }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -81,6 +83,9 @@ export function isMessage(value: unknown): value is Message {
     case "set-site-schedule":
       return typeof value.host === "string" && value.host.length <= 2048 && (value.schedule === null || isRecord(value.schedule)) && (value.expected === null || isRecord(value.expected));
     case "clear-blocker-history": return true;
+    case "set-blocker-page-stats": return typeof value.enabled==="boolean";
+    case "blocked-history-summary":
+    case "reconcile-blocked-schedule": return typeof value.host==="string"&&value.host.length<=2048;
     case "record-unblock":
     case "blocked-original-url":
       return typeof value.host === "string" && value.host.length <= 2048;

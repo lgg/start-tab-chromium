@@ -27,7 +27,8 @@ export function scheduleControl(site:string,schedule:SiteSchedule|undefined,i18n
   const status=node("span",i18n.t(schedule?(active?"scheduleActive":"scheduleInactive"):"scheduleAlways"));
   if(schedule){const next=nextScheduleTransition(schedule,new Date());if(next!==undefined)status.textContent+=" · "+i18n.t("scheduleNext")+" "+new Date(next).toLocaleString(i18n.locale);}
   const edit=control(i18n.t("scheduleEdit"),()=>{
-    if(root.querySelector("form"))return;
+    const existing=document.querySelector<HTMLElement>(".blocker-editor");
+    if(existing){existing.querySelector<HTMLElement>("input,button")?.focus();return;}
     const form=node("form");form.className="blocker-editor";
     const from=input("date",schedule?.from),through=input("date",schedule?.through),until=input("datetime-local",schedule?.until===undefined?"":localDateTime(schedule.until));
     const exceptions=node("textarea");exceptions.value=schedule?.exceptions.join("\n")??"";exceptions.rows=3;
@@ -74,7 +75,7 @@ export function scheduleControl(site:string,schedule:SiteSchedule|undefined,i18n
   root.append(status,edit);return root;
 }
 const kinds:BlockerEventType[]=["added","removed","attempted","avoided","access"];
-export function historyView(history:BlockerHistory,i18n:I18n,refresh:()=>void):HTMLElement {
+export function historyView(history:BlockerHistory,i18n:I18n,refresh:()=>void,showPageStats=false):HTMLElement {
   const root=node("section");root.className="blocker-history";
   root.append(node("h3",i18n.t("blockerHistory")),node("p",i18n.t("historyCoverage")+" "+new Date(history.since).toLocaleString(i18n.locale)));
   const site=input("search"),from=input("datetime-local"),to=input("datetime-local"),type=node("select");
@@ -99,5 +100,9 @@ export function historyView(history:BlockerHistory,i18n:I18n,refresh:()=>void):H
   for(const c of [site,from,to,type])c.addEventListener("input",()=>{page=0;render();});
   const error=node("p");error.setAttribute("role","alert");
   const clear=control(i18n.t("historyClear"),()=>{if(!window.confirm(i18n.t("historyClearConfirm")))return;void sendMessage({type:"clear-blocker-history"}).then(refresh).catch(()=>{error.textContent=i18n.t("historyClearFailed");});});
-  root.append(field(i18n.t("historySite"),site),field(i18n.t("scheduleFrom"),from),field(i18n.t("scheduleThrough"),to),field(i18n.t("historyType"),type),stats,groups,events,previous,next,clear,error);render();return root;
+  const showStats=input("checkbox");showStats.checked=showPageStats;
+  showStats.addEventListener("change",()=>{const enabled=showStats.checked;showStats.disabled=true;
+    void sendMessage({type:"set-blocker-page-stats",enabled}).catch(()=>{showStats.checked=!enabled;error.textContent=i18n.t("historyClearFailed");}).finally(()=>{showStats.disabled=false;});
+  });
+  root.append(field(i18n.t("historyShowPageStats"),showStats),control(i18n.t("historyRefresh"),refresh),field(i18n.t("historySite"),site),field(i18n.t("scheduleFrom"),from),field(i18n.t("scheduleThrough"),to),field(i18n.t("historyType"),type),stats,groups,events,previous,next,clear,error);render();return root;
 }

@@ -104,15 +104,17 @@ export class OneTimeAccess {
     if(!grant.consumed)await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:[grant.ruleId]});
     this.grants.delete(tab);await chrome.alarms.clear(PREFIX+tab);
   }
-  observe(tab:number,url:string):Promise<boolean> {
-    return this.run(async()=>{
-      const grant=this.grants.get(tab);
-      if(!grant){this.tickets.delete(tab);return false;}
-      let normalized="";try{const u=new URL(url);u.hash="";normalized=u.href;}catch{/* revoke */}
-      if(grant.expires<=Date.now()||normalized!==grant.url||grant.observed){await this.revoke(tab);return false;}
-      grant.observed=true;
-      return true;
-    });
+  /** Observe synchronously before the blocked-navigation registry is queued.
+   * Waiting on the grant job here could deadlock finish()'s registry lookup. */
+  observe(tab:number,url:string):boolean {
+    const grant=this.grants.get(tab);
+    if(!grant){this.tickets.delete(tab);return false;}
+    let normalized="";try{const u=new URL(url);u.hash="";normalized=u.href;}catch{/* revoke */}
+    if(grant.expires<=Date.now()||normalized!==grant.url||grant.observed){
+      void this.end(tab).catch(()=>undefined);return false;
+    }
+    grant.observed=true;
+    return true;
   }
   sent(tab:number,url:string):Promise<void> {
     return this.run(async()=>{

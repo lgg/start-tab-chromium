@@ -26,7 +26,7 @@ import {
 } from "./lib/focus-stats.js";
 import { OneTimeAccess } from "./lib/one-time-access.js";
 import { normalizeSchedules, SCHEDULE_ALARM, SCHEDULE_KEY } from "./lib/blocker-schedule.js";
-import { appendHistory, eventFor, HISTORY_KEY, normalizeHistory } from "./lib/blocker-history.js";
+import { appendHistory, eventFor, HISTORY_KEY, HISTORY_PAGE_STATS_KEY, historySummary, normalizeHistory, type BlockerHistorySummary } from "./lib/blocker-history.js";
 import { ownValue } from "./lib/dictionary.js";
 import { getLocalePreference } from "./lib/i18n.js";
 import { withStorageLock } from "./lib/storage-lock.js";
@@ -80,6 +80,7 @@ const NEW_TAB_INTERNAL_SCHEMES = new Set([
 ]);
 
 interface HandlerResult {
+  historySummary?: BlockerHistorySummary;
   accessToken?: string;
   changed?: boolean;
   runtimeUpdatedAt?: number;
@@ -162,7 +163,9 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 
 chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   if (details.frameId !== 0 || !details.url || isBlockedPageNavigation(details.url, blockedPageUrl())) return;
-  void oneTimeAccess.observe(details.tabId,details.url).then(allowed=>allowed?undefined:rememberIfBlocked(details.tabId,details.url,details.timeStamp)).catch(ignoreBackgroundError);
+  if (!oneTimeAccess.observe(details.tabId, details.url)) {
+    void rememberIfBlocked(details.tabId, details.url, details.timeStamp).catch(ignoreBackgroundError);
+  }
 });
 
 // onSendHeaders is observed after DNR has made its request decision.
@@ -209,6 +212,19 @@ async function handle(message: Message, sender: chrome.runtime.MessageSender): P
     throw new Error("Blocked page mutation requires an active top-level document for the requested site");
   }
   switch (message.type) {
+    case "blocked-history-summary":
+    case "reconcile-blocked-schedule": {
+      if(!await isCurrentBlockedPageSender(sender,blockedPageUrl(),message.host,
+        id=>chrome.tabs.get(id),id=>chrome.webNavigation.getFrame({tabId:id,frameId:0})))throw new Error("Blocked document changed");
+      if(message.type==="reconcile-blocked-schedule"){await reconcileScheduledRules();return {};}
+      if(sender.tab?.incognito||chrome.extension?.inIncognitoContext)return {};
+      const raw=await withStorageLock("data-write",()=>chrome.storage.local.get([HISTORY_KEY,HISTORY_PAGE_STATS_KEY]));
+      return raw[HISTORY_PAGE_STATS_KEY]===true?{historySummary:historySummary(normalizeHistory(raw[HISTORY_KEY]),message.host)}:{};
+    }
+    case "set-blocker-page-stats": {
+      if(!sender.url||!isBlockedPageNavigation(sender.url,chrome.runtime.getURL("options.html"))||sender.frameId!==0)throw new Error("Options page required");
+      await withStorageLock("data-write",()=>chrome.storage.local.set({[HISTORY_PAGE_STATS_KEY]:message.enabled}));break;
+    }
     case "begin-one-time-access": return {accessToken:await oneTimeAccess.begin(sender,message.host,message.reason)};
     case "finish-one-time-access": await oneTimeAccess.finish(sender,message.host,message.token); break;
     case "cancel-one-time-access": await oneTimeAccess.cancel(sender,message.host,message.token); break;

@@ -1,5 +1,6 @@
 /** Local-only event log; no URLs, sync or backup payload. */
 export const HISTORY_KEY="blockerHistory";
+export const HISTORY_PAGE_STATS_KEY="blockerShowPageStats";
 export const HISTORY_LIMIT=10000;
 export const HISTORY_RETENTION=30*86400000;
 export type BlockerEventType="added"|"removed"|"attempted"|"avoided"|"access";
@@ -35,4 +36,11 @@ export function filterHistory(history:BlockerHistory,filter:{site?:string;type?:
 }
 export function rollingHistory(history:BlockerHistory,now=Date.now()):BlockerEvent[] {
   return filterHistory(history,{from:now-86400000,to:now+1});
+}
+
+export interface BlockerHistorySummary {attempted:number;avoided:number;access:number;since:number}
+export function historySummary(history:BlockerHistory,site:string,now=Date.now()):BlockerHistorySummary {
+  const events=filterHistory({...history,events:rollingHistory(history,now)},{site});
+  return {attempted:events.filter(e=>e.type==="attempted").length,avoided:events.filter(e=>e.type==="avoided").length,
+    access:events.filter(e=>e.type==="access").length,since:Math.max(history.since,now-86400000)};
 }
