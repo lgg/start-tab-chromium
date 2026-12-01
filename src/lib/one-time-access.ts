@@ -53,7 +53,7 @@ export class OneTimeAccess {
     if(ids.length)await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:ids});
   }
   private async recoverInternal():Promise<void> {
-    if(chrome.extension?.inIncognitoContext||!chrome.declarativeNetRequest.getSessionRules)return;
+    if(chrome.extension?.inIncognitoContext||typeof chrome.declarativeNetRequest.getSessionRules!=="function")return;
     // A restarted worker cannot know whether an in-flight request consumed
     // its exception. Revoke our exact, reserved session rules fail-closed.
     await this.removeOrphans();
@@ -159,7 +159,7 @@ export class OneTimeAccess {
     if(Number.isSafeInteger(tab)&&tab>=0&&!chrome.extension?.inIncognitoContext)void this.run(async()=>{
       this.tickets.delete(tab);
       if(this.grants.has(tab))await this.revoke(tab);
-      else if(chrome.declarativeNetRequest.getSessionRules){
+      else if(typeof chrome.declarativeNetRequest.getSessionRules==="function"){
         try{await this.removeOrphans(tab);}catch(e){await chrome.alarms.create(PREFIX+tab,{when:Date.now()+GRANT_MS});throw e;}
       }
     }).catch(()=>undefined);
