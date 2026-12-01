@@ -75,11 +75,13 @@ export function scheduleControl(site:string,schedule:SiteSchedule|undefined,i18n
   root.append(status,edit);return root;
 }
 const kinds:BlockerEventType[]=["added","removed","attempted","avoided","access"];
+const kindKeys:Record<BlockerEventType,string>={added:"history_added",removed:"history_removed",attempted:"history_attempted",avoided:"history_avoided",access:"history_access"};
+const sourceKeys:Record<string,string>={options:"historySource_options",popup:"historySource_popup",delayed:"historySource_delayed",bulk:"historySource_bulk",navigation:"historySource_navigation",access:"historySource_access",restore:"historySource_restore"};
 export function historyView(history:BlockerHistory,i18n:I18n,refresh:()=>void,showPageStats=false):HTMLElement {
   const root=node("section");root.className="blocker-history";
   root.append(node("h3",i18n.t("blockerHistory")),node("p",i18n.t("historyCoverage")+" "+new Date(history.since).toLocaleString(i18n.locale)));
   const site=input("search"),from=input("datetime-local"),to=input("datetime-local"),type=node("select");
-  for(const kind of ["",...kinds]){const opt=node("option",kind?i18n.t("history_"+kind):i18n.t("historyAll"));opt.value=kind;type.append(opt);}
+  for(const kind of ["",...kinds]){const opt=node("option",kind?i18n.t(kindKeys[kind as BlockerEventType]):i18n.t("historyAll"));opt.value=kind;type.append(opt);}
   const stats=node("div");stats.setAttribute("aria-live","polite");const events=node("ol"),groups=node("div");
   let page=0;
   const previous=control(i18n.t("historyPrevious"),()=>{page=Math.max(0,page-1);render();});
@@ -94,7 +96,7 @@ export function historyView(history:BlockerHistory,i18n:I18n,refresh:()=>void,sh
     for(const e of filtered) for(const key of [e.site,new Date(e.at).toLocaleDateString(i18n.locale),e.site+" · "+new Date(e.at).toLocaleDateString(i18n.locale)]) grouped.set(key,(grouped.get(key)??0)+1);
     const details=node("details");details.append(node("summary",i18n.t("historyGroups")));
     const dl=node("dl");for(const [key,count] of grouped){dl.append(node("dt",key),node("dd",String(count)));}details.append(dl);groups.replaceChildren(details);
-    events.replaceChildren(...filtered.slice().reverse().slice(page*50,(page+1)*50).map(e=>node("li",new Date(e.at).toLocaleString(i18n.locale)+" · "+e.site+" · "+i18n.t("history_"+e.type)+" · "+i18n.t("historySource_"+e.source)+(e.reason?" · "+e.reason:""))));
+    events.replaceChildren(...filtered.slice().reverse().slice(page*50,(page+1)*50).map(e=>node("li",new Date(e.at).toLocaleString(i18n.locale)+" · "+e.site+" · "+i18n.t(kindKeys[e.type])+" · "+i18n.t(Object.hasOwn(sourceKeys,e.source)?sourceKeys[e.source]!:"historySource_unknown")+(e.reason?" · "+e.reason:""))));
     previous.disabled=page===0;next.disabled=(page+1)*50>=filtered.length;
   };
   for(const c of [site,from,to,type])c.addEventListener("input",()=>{page=0;render();});

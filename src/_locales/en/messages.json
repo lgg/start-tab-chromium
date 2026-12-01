@@ -48,5 +48,6 @@
   "historyRefresh": {"message":"Refresh history"},
   "blockedHistorySummary": {"message":"Last 24 hours: {attempted} attempts, {avoided} avoided visits, {access} one-time grants. Recorded since"},
   "historyUnavailablePrivate": {"message":"Detailed blocker history is unavailable in incognito."},
-  "accessFailed": {"message":"Could not grant one-time access. Start the countdown again."}
+  "accessFailed": {"message":"Could not grant one-time access. Start the countdown again."},
+  "historySource_unknown": {"message":"Unknown source"}
 }
