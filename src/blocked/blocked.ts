@@ -209,8 +209,9 @@ async function init(): Promise<void> {
   cancelEl.addEventListener("click", cancelCountdown);
   renderMessage();
   const summaryEl=document.getElementById("blockedHistorySummary");
-  if(summaryEl&&host)void chrome.storage.local.get("blockerShowPageStats").then(stored=>stored.blockerShowPageStats===true?sendMessage({type:"blocked-history-summary",host}):{}).then((ack)=>{
-    const s="historySummary" in ack?ack.historySummary:undefined;
+  if(summaryEl&&host)void chrome.storage.local.get("blockerShowPageStats").then(async stored=>{
+    if(stored.blockerShowPageStats!==true||!pageActive)return;
+    const {historySummary:s}=await sendMessage({type:"blocked-history-summary",host});
     if(!pageActive||!s)return;
     summaryEl.textContent=i18n.t("blockedHistorySummary",{attempted:s.attempted,avoided:s.avoided,access:s.access})+" · "+new Date(s.since).toLocaleString(i18n.locale);
     summaryEl.hidden=false;

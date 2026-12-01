@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { installChrome, installDom, i18n, button, until } from "./ui-fixture-dom.mjs";
 import { parseSchedule, scheduleActive, normalizeSchedules, nextScheduleTransition } from "../src/lib/blocker-schedule.js";
-import { normalizeHistory, appendHistory, filterHistory, rollingHistory, HISTORY_KEY, HISTORY_LIMIT, HISTORY_RETENTION } from "../src/lib/blocker-history.js";
+import { normalizeHistory, appendHistory, filterHistory, rollingHistory, historySummary, HISTORY_KEY, HISTORY_LIMIT, HISTORY_RETENTION } from "../src/lib/blocker-history.js";
 import { OneTimeAccess, normalizeAccessReason, accessDestination, exactAccessRegex } from "../src/lib/one-time-access.js";
 import { syncRules, setSiteSchedule, blockHost, unblockHost, configuredBlockedSiteForUrl, blockedSiteForUrl } from "../src/lib/blocklist.js";
 import { isMessage } from "../src/lib/messages.js";
+import { exportBackup, importBackup } from "../src/lib/backup.js";
+import { recordBlockedNavigation, getFocusStats } from "../src/lib/focus-stats.js";
 import { scheduleControl, historyView } from "../src/options/blocker-tools.js";
 const local=(y,m,d,h=0,minute=0)=>new Date(y,m-1,d,h,minute);
 const monday=local(2026,12,7,9), tuesday=local(2026,12,8,1);
@@ -40,6 +42,7 @@ const history=normalizeHistory(raw,now);
 assert.deepEqual(history.events.map(e=>e.id),["boundary","recent","other"]);
 assert.equal(history.since,now-HISTORY_RETENTION);
 assert.equal(rollingHistory(history,now).length,3);
+assert.equal(historySummary(history,"example.com",now).attempted,2);
 assert.equal(filterHistory(history,{site:"example.com",type:"attempted",from:now-1000,to:now}).length,1);
 assert.equal(filterHistory(history,{to:now}).length,2);
 assert.equal(appendHistory(history,[event("recent",now-1000)],now).events.length,3);
@@ -73,6 +76,12 @@ assert.equal(await configuredBlockedSiteForUrl("https://example.com/"),"example.
 assert.equal(await blockedSiteForUrl("https://example.com/"),null);
 assert.equal((await chrome.declarativeNetRequest.getDynamicRules()).length,1);
 await assert.rejects(setSiteSchedule("example.com",null,null),/changed/);
+const snapshot=await exportBackup();
+assert.deepEqual(snapshot.storage.blockerSchedules["example.com"],expired);
+assert.equal(Object.hasOwn(snapshot.storage,HISTORY_KEY),false);
+await setSiteSchedule("example.com",null,expired);
+await importBackup(snapshot);
+assert.equal(await blockedSiteForUrl("https://example.com/"),null);
 await setSiteSchedule("example.com",null,expired);
 assert.equal(await blockedSiteForUrl("https://example.com/"),"example.com");
 await blockHost("new.example");
@@ -80,6 +89,13 @@ await blockHost("new.example");
 assert.equal(control.state[HISTORY_KEY].events.filter(e=>e.site==="new.example"&&e.type==="added").length,1);
 await unblockHost("new.example");
 assert.equal(control.state[HISTORY_KEY].events.filter(e=>e.site==="new.example"&&e.type==="removed").length,1);
+
+const timestamp=Date.now();
+await recordBlockedNavigation("example.com","fixture-navigation",timestamp);
+await recordBlockedNavigation("example.com","fixture-navigation",timestamp);
+assert.equal(control.state[HISTORY_KEY].events.filter(e=>e.id==="fixture-navigation:attempted").length,1);
+assert.equal((await getFocusStats()).totals.blockHits,1);
+assert.equal(control.state[HISTORY_KEY].events.filter(e=>e.id==="fixture-navigation:avoided").length,1);
 
 const sender={frameId:0,tab:{id:5},documentId:"doc",url:"https://extension.example/blocked.html?site=example.com"};
 let current=true;const recorded=[];
@@ -129,4 +145,23 @@ try{
   button(view,"historyClear").click();await until(()=>refresh===2,"clear history");
   assert.equal(control.messages.at(-1).type,"clear-blocker-history");
 }finally{dom.window.close();}
+// Cross-check the transition finder against independent minute scanning in
+// zones with ordinary DST, non-hour DST and no DST.
+const savedTZ=process.env.TZ;
+try{
+  let seed=123456;const random=n=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed%n;};
+  for(const zone of ["UTC","Europe/Amsterdam","America/New_York","Australia/Lord_Howe"]){
+    process.env.TZ=zone;
+    for(let i=0;i<80;i++){
+      const at=[local(2026,3,7,20),local(2026,3,28,20),local(2026,10,24,20),local(2026,10,31,20),local(2026,12,7,12)][i%5];
+      const intervals=Array.from({length:1+random(4)},()=>{const start=random(1440),end=(start+1+random(1439))%1440;return {days:[random(7),random(7)],start,end};});
+      const candidate=parseSchedule({version:1,intervals,exceptions:i%3===0?["2026-03-29","2026-10-25"]:[]});
+      let expected;
+      for(let t=at.getTime()+60000;t<at.getTime()+8*86400000;t+=60000){
+        if(scheduleActive(candidate,new Date(t-1))!==scheduleActive(candidate,new Date(t))){expected=t;break;}
+      }
+      if(expected!==undefined)assert.equal(nextScheduleTransition(candidate,at),expected);
+    }
+  }
+}finally{if(savedTZ===undefined)delete process.env.TZ;else process.env.TZ=savedTZ;}
 console.log("Blocker schedule, history and access fixtures passed.");

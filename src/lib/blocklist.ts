@@ -245,8 +245,8 @@ async function activeSites(sites: string[]): Promise<string[]> {
 export async function blockedSiteForUrl(url: string): Promise<string | null> {
   const host = hostFromUrl(url);
   if (!host) return null;
-  const sites = await getBlockedSites();
-  return matchingBlockedSite(host, await activeSites(sites));
+  await migrateLegacyStorage();
+  return withStorageLock("data-write",async()=>matchingBlockedSite(host,await activeSites(await readBlockedSites())));
 }
 
 export async function configuredBlockedSiteForUrl(url: string): Promise<string | null> {

@@ -25,6 +25,7 @@ export class OneTimeAccess {
   private tickets=new Map<number,Ticket>();
   private grants=new Map<number,Grant>();
   private tail:Promise<unknown>=Promise.resolve();
+  private recovered=false;
   constructor(private readonly current:(sender:Sender,site:string)=>Promise<boolean>,
     private readonly destination:(tab:number,site:string)=>Promise<string|null>,
     private readonly record:(site:string,reason:string)=>Promise<void>,
@@ -40,20 +41,30 @@ export class OneTimeAccess {
   private matches(t:Ticket,sender:Sender,site:string,token:string):boolean {
     return t.site===site&&t.token===token&&t.documentId===sender.documentId&&t.url===sender.url;
   }
-  async recover():Promise<void> {
-    if(chrome.extension?.inIncognitoContext||!chrome.declarativeNetRequest.getSessionRules)return;
-    await this.run(async()=>{
-      // A restarted worker cannot know whether an in-flight request consumed
-      // its exception. Revoke our exact, reserved session rules fail-closed.
-      const rules=await chrome.declarativeNetRequest.getSessionRules();
-      const ids=rules.filter(r=>r.id>=RULE_START&&r.id<RULE_END&&r.action.type===chrome.declarativeNetRequest.RuleActionType.ALLOW&&
-        r.priority===10000&&r.condition.tabIds?.length===1&&r.condition.regexFilter?.startsWith("^")&&r.condition.regexFilter.endsWith("$")).map(r=>r.id);
-      if(ids.length)await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:ids});
-    });
+  private ownedRule(rule:chrome.declarativeNetRequest.Rule):boolean {
+    return rule.id>=RULE_START&&rule.id<RULE_END&&rule.action.type===chrome.declarativeNetRequest.RuleActionType.ALLOW&&
+      rule.priority===10000&&rule.condition.tabIds?.length===1&&rule.condition.regexFilter?.startsWith("^")===true&&
+      rule.condition.regexFilter.endsWith("$")&&rule.condition.resourceTypes?.length===1&&
+      rule.condition.resourceTypes[0]===chrome.declarativeNetRequest.ResourceType.MAIN_FRAME;
   }
+  private async removeOrphans(tab?:number):Promise<void> {
+    const rules=await chrome.declarativeNetRequest.getSessionRules();
+    const ids=rules.filter(r=>this.ownedRule(r)&&(tab===undefined||r.condition.tabIds?.[0]===tab)).map(r=>r.id);
+    if(ids.length)await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:ids});
+  }
+  private async recoverInternal():Promise<void> {
+    if(chrome.extension?.inIncognitoContext||!chrome.declarativeNetRequest.getSessionRules)return;
+    // A restarted worker cannot know whether an in-flight request consumed
+    // its exception. Revoke our exact, reserved session rules fail-closed.
+    await this.removeOrphans();
+    this.grants.clear();this.tickets.clear();this.recovered=true;
+  }
+  async recover():Promise<void> { await this.run(()=>this.recoverInternal()); }
   begin(sender:Sender,site:string,reason:unknown):Promise<string> {
     return this.run(async()=>{
       const tab=this.tab(sender);const normalized=normalizeAccessReason(reason);
+      if(!this.recovered)await this.recoverInternal();
+      if(!this.recovered)throw new Error("Session rules unavailable");
       if(!await this.current(sender,site))throw new Error("Blocked document changed");
       if(this.grants.has(tab))throw new Error("A navigation grant is already active");
       const token=crypto.randomUUID();
@@ -91,7 +102,7 @@ export class OneTimeAccess {
           id:ruleId,priority:10000,action:{type:chrome.declarativeNetRequest.RuleActionType.ALLOW},
           condition:{tabIds:[tab],regexFilter,isUrlFilterCaseSensitive:true,resourceTypes:[chrome.declarativeNetRequest.ResourceType.MAIN_FRAME]},
         }]});
-        if(!await this.current(sender,site))throw new Error("Blocked document changed");
+        if(await this.active(url)!==site||!await this.current(sender,site))throw new Error("Blocking state or document changed");
         // Persist the grant before opening the destination. A storage
         // failure revokes the exception instead of silently losing its reason.
         await this.record(site,ticket.reason);
@@ -101,7 +112,8 @@ export class OneTimeAccess {
   }
   private async revoke(tab:number):Promise<void> {
     const grant=this.grants.get(tab);if(!grant)return;
-    if(!grant.consumed)await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:[grant.ruleId]});
+    try{if(!grant.consumed)await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:[grant.ruleId]});}
+    catch(e){await chrome.alarms.create(PREFIX+tab,{when:Date.now()+GRANT_MS});throw e;}
     this.grants.delete(tab);await chrome.alarms.clear(PREFIX+tab);
   }
   /** Observe synchronously before the blocked-navigation registry is queued.
@@ -128,7 +140,14 @@ export class OneTimeAccess {
   end(tab:number):Promise<void> {return this.run(async()=>{this.tickets.delete(tab);await this.revoke(tab);});}
   alarm(name:string):boolean {
     if(!name.startsWith(PREFIX))return false;
-    const tab=Number(name.slice(PREFIX.length));if(Number.isSafeInteger(tab)&&tab>=0)void this.end(tab).catch(()=>undefined);
+    const tab=Number(name.slice(PREFIX.length));
+    if(Number.isSafeInteger(tab)&&tab>=0&&!chrome.extension?.inIncognitoContext)void this.run(async()=>{
+      this.tickets.delete(tab);
+      if(this.grants.has(tab))await this.revoke(tab);
+      else if(chrome.declarativeNetRequest.getSessionRules){
+        try{await this.removeOrphans(tab);}catch(e){await chrome.alarms.create(PREFIX+tab,{when:Date.now()+GRANT_MS});throw e;}
+      }
+    }).catch(()=>undefined);
     return true;
   }
 }
