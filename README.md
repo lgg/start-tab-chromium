@@ -1,16 +1,28 @@
-# Start Tab
+<div align="center">
 
-![Start Tab icon](icons/icon.128.png)
+<img src="icons/icon.128.png" width="88" height="88" alt="Start Tab icon">
 
-A customizable new tab page and website blocker for Chromium browsers. Keep your shortcuts, notes, tasks and focus tools together, and make distracting websites harder to open.
+<h1>Start Tab</h1>
 
-[![CI](https://github.com/lgg/start-tab-chromium/actions/workflows/ci.yml/badge.svg)](https://github.com/lgg/start-tab-chromium/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+**Your new tab. Your rules.**
 
-**Current source version: 3.0.1**
+A customizable new tab page and website blocker for Chromium browsers.<br>Keep your shortcuts, notes, tasks and focus tools together, and make distracting websites harder to open.
 
-Manifest V3 · English / Russian
+[![INSTALL FROM SOURCE](https://img.shields.io/badge/INSTALL%20FROM%20SOURCE-7dd3fc?style=for-the-badge&logo=googlechrome&logoColor=071018)](#installation)
 
-[Installation](#installation) · [Features](#features) · [Build variants](#build-variants) · [Development](#development)
+![Current source version v3.0.1](https://img.shields.io/badge/version-v3.0.1-7dd3fc)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+![Platform Chromium](https://img.shields.io/badge/platform-Chromium-7dd3fc)
+![Manifest V3](https://img.shields.io/badge/manifest-V3-555)
+[![CI](https://github.com/lgg/start-tab-chromium/actions/workflows/ci.yml/badge.svg)](https://github.com/lgg/start-tab-chromium/actions/workflows/ci.yml)
+
+[Features](#features) · [Installation](#installation) · [Build variants](#build-variants) · [Development](#development) · [Project status](#project-status)
+
+</div>
+
+---
+
+English / Russian interface. The version badge identifies the current source, not a published store release.
 
 ## Features
 

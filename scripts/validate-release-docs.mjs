@@ -136,7 +136,7 @@ if (selected("documentation")) {
   assert.equal(manifest.version, version, "Source manifest must match package version");
   assert.equal(lock.version, version, "Lockfile must match package version");
   assert.equal(lock.packages?.[""]?.version, version, "Lockfile root package must match package version");
-  assert.ok(readme.split(/\r?\n/).includes(`**Current source version: ${version}**`),
+  assert.ok(readme.includes(`![Current source version v${version}](https://img.shields.io/badge/version-v${version}-`),
     "README must identify the current source version");
   assert.equal(releaseNotes.split(/\r?\n/)[0], `# Release Notes — Start Tab ${version}`,
     "Current release notes must match package version");
