@@ -46,5 +46,6 @@
   "historySource_restore": {"message":"Backup restore"},
   "historyShowPageStats": {"message":"Show this site's 24-hour stats on the blocked page"},
   "historyRefresh": {"message":"Refresh history"},
-  "blockedHistorySummary": {"message":"Last 24 hours: {attempted} attempts, {avoided} avoided visits, {access} one-time grants. Recorded since"}
+  "blockedHistorySummary": {"message":"Last 24 hours: {attempted} attempts, {avoided} avoided visits, {access} one-time grants. Recorded since"},
+  "historyUnavailablePrivate": {"message":"Detailed blocker history is unavailable in incognito."}
 }

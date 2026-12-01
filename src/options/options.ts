@@ -1,10 +1,10 @@
-import { normalizeSchedules, SCHEDULE_KEY, type SiteSchedules } from "../lib/blocker-schedule.js";
-import { normalizeHistory, HISTORY_KEY, HISTORY_PAGE_STATS_KEY, type BlockerHistory } from "../lib/blocker-history.js";
+import { type SiteSchedules } from "../lib/blocker-schedule.js";
+import { normalizeHistory, type BlockerHistory } from "../lib/blocker-history.js";
 import { scheduleControl, historyView } from "./blocker-tools.js";
 import {
   blockHost,
   clearAll,
-  getBlockedSites,
+  getBlockerViewSnapshot,
   unblockHost,
 } from "../lib/blocklist.js";
 import {
@@ -193,6 +193,7 @@ let blockedSites: string[];
 let schedules: SiteSchedules;
 let blockerHistory: BlockerHistory;
 let showBlockerPageStats=false;
+let blockerPrivateContext=false;
 function refreshBlockerTools():void {
   const preserve=Boolean(generalDraft?.state.isDirty(generalDraft.signature()));
   if(document.querySelector(".blocker-editor")&&!window.confirm(i18n.t("discardChangesConfirm")))return;
@@ -758,7 +759,9 @@ function renderBlocker(): HTMLElement {
     if (!window.confirm(i18n.t("clearBlocklistConfirm"))) return;
     void runAction(() => clearAll(expectedSites), i18n.t("blocklistCleared"));
   });
-  item.body.append(form, list, actionRow(clear), historyView(blockerHistory,i18n,refreshBlockerTools,showBlockerPageStats));
+  item.body.append(form,list,actionRow(clear));
+  if(!blockerPrivateContext)item.body.append(historyView(blockerHistory,i18n,refreshBlockerTools,showBlockerPageStats));
+  else item.body.append(element("p","empty-state",i18n.t("historyUnavailablePrivate")));
   return item.root;
 }
 
@@ -816,8 +819,7 @@ async function renderStatistics(): Promise<HTMLElement> {
 
 async function reloadState(preserveGeneral = false): Promise<void> {
   const { settings: nextSettings, runtime: nextRuntime, localePreference: nextLocale } = await getStartPageViewSnapshot();
-  const nextSites = await getBlockedSites();
-  const blockerData=await chrome.storage.local.get([SCHEDULE_KEY,HISTORY_KEY,HISTORY_PAGE_STATS_KEY]);
+  const blockerData=await getBlockerViewSnapshot();
   // Preserve the language of a retained dirty form until it is saved or
   // discarded. The stored preference is still updated for subsequent CAS.
   const nextI18n = !i18n || (!preserveGeneral && i18n.preference !== nextLocale)
@@ -827,10 +829,11 @@ async function reloadState(preserveGeneral = false): Promise<void> {
   settings = nextSettings;
   runtime = nextRuntime;
   localePreference = nextLocale;
-  blockedSites = nextSites;
-  schedules=normalizeSchedules(blockerData[SCHEDULE_KEY],nextSites);
-  blockerHistory=normalizeHistory(blockerData[HISTORY_KEY]);
-  showBlockerPageStats=blockerData[HISTORY_PAGE_STATS_KEY]===true;
+  blockedSites = blockerData.sites;
+  schedules=blockerData.schedules;
+  blockerHistory=normalizeHistory(blockerData.history);
+  showBlockerPageStats=blockerData.showPageStats;
+  blockerPrivateContext=blockerData.privateContext;
   i18n = nextI18n;
 }
 

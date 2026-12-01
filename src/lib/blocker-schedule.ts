@@ -48,6 +48,10 @@ export function parseSchedule(value: unknown): SiteSchedule {
 export function normalizeSchedules(value: unknown, sites: readonly string[], strict=false): SiteSchedules {
   const result: SiteSchedules = Object.create(null);
   if (!object(value)) { if (strict && value !== undefined) throw new Error("Invalid schedule collection"); return result; }
+  if(strict){
+    const allowed=new Set(sites);
+    for(const key of Object.keys(value))if(!allowed.has(key))throw new Error("Schedule refers to an unconfigured site");
+  }
   for (const site of sites) if (Object.hasOwn(value,site)) {
     try { result[site]=parseSchedule(value[site]); } catch (e) { if (strict) throw e; }
   }

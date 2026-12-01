@@ -219,7 +219,10 @@ function normalizedStorage(
     [START_PAGE_RUNTIME_KEY]: runtime,
     startPageOnboarding: normalizeOnboarding(source.startPageOnboarding),
   };
-  if (Object.hasOwn(source,SCHEDULE_KEY)) storage[SCHEDULE_KEY]=normalizeSchedules(source[SCHEDULE_KEY],blockedSites,mode==="strict-import");
+  if (Object.hasOwn(source,SCHEDULE_KEY)) {
+    const schedules=normalizeSchedules(source[SCHEDULE_KEY],blockedSites,mode==="strict-import");
+    if(Object.keys(schedules).length)storage[SCHEDULE_KEY]=schedules;
+  }
   if (Object.prototype.hasOwnProperty.call(source, FOCUS_STATS_KEY)) {
     storage[FOCUS_STATS_KEY] = normalizeFocusStats(source[FOCUS_STATS_KEY]);
   }
@@ -234,7 +237,7 @@ function currentSchema(storage: Record<string, unknown>, exportedAt: string, sna
     exportedAt,
     snapshotId,
     complete: true,
-    schema: { version: BACKUP_VERSION, storageKeys: [...STORAGE_KEYS] },
+    schema: { version: BACKUP_VERSION, storageKeys: STORAGE_KEYS.filter(key=>key!==SCHEDULE_KEY||Object.hasOwn(storage,key)) },
     storage,
   };
 }
@@ -313,6 +316,7 @@ function assertDeclaredBackupShape(value: BackupLike): void {
     throw new Error("Invalid Start Tab backup schema");
   }
   const storage = value.storage;
+  if(schema.storageKeys.includes(SCHEDULE_KEY)!==Object.hasOwn(storage,SCHEDULE_KEY))throw new Error("Invalid Start Tab backup section: blockerSchedules");
   const required = ["blockedSites", START_PAGE_SETTINGS_KEY, START_PAGE_RUNTIME_KEY, "lastBlockedUrls", "startPageOnboarding"];
   for (const key of required) {
     if (!schema.storageKeys.includes(key) || !Object.hasOwn(storage, key)) {

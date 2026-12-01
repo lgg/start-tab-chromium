@@ -218,10 +218,13 @@ async function handle(message: Message, sender: chrome.runtime.MessageSender): P
         id=>chrome.tabs.get(id),id=>chrome.webNavigation.getFrame({tabId:id,frameId:0})))throw new Error("Blocked document changed");
       if(message.type==="reconcile-blocked-schedule"){await reconcileScheduledRules();return {};}
       if(sender.tab?.incognito||chrome.extension?.inIncognitoContext)return {};
+      await statsJob.catch(ignoreBackgroundError);
+      if(!await isCurrentBlockedPageSender(sender,blockedPageUrl(),message.host,id=>chrome.tabs.get(id),id=>chrome.webNavigation.getFrame({tabId:id,frameId:0})))return {};
       const raw=await withStorageLock("data-write",()=>chrome.storage.local.get([HISTORY_KEY,HISTORY_PAGE_STATS_KEY]));
       return raw[HISTORY_PAGE_STATS_KEY]===true?{historySummary:historySummary(normalizeHistory(raw[HISTORY_KEY]),message.host)}:{};
     }
     case "set-blocker-page-stats": {
+      if(sender.tab?.incognito||chrome.extension?.inIncognitoContext)throw new Error("History is unavailable in incognito");
       if(!sender.url||!isBlockedPageNavigation(sender.url,chrome.runtime.getURL("options.html"))||sender.frameId!==0)throw new Error("Options page required");
       await withStorageLock("data-write",()=>chrome.storage.local.set({[HISTORY_PAGE_STATS_KEY]:message.enabled}));break;
     }
@@ -233,6 +236,7 @@ async function handle(message: Message, sender: chrome.runtime.MessageSender): P
       await setSiteSchedule(message.host, message.schedule, message.expected); break;
     }
     case "clear-blocker-history": {
+      if(sender.tab?.incognito||chrome.extension?.inIncognitoContext)throw new Error("History is unavailable in incognito");
       if (!sender.url || !isBlockedPageNavigation(sender.url,chrome.runtime.getURL("options.html")) || sender.frameId !== 0) throw new Error("Options page required");
       await withStorageLock("data-write",()=>chrome.storage.local.set({[HISTORY_KEY]:normalizeHistory(null)})); break;
     }
@@ -540,15 +544,16 @@ function isBrowserNewTabUrl(url: string): boolean {
 
 async function rememberIfBlocked(tabId: number, url: string, timestamp?: number): Promise<void> {
   let matched: string | null = null;
+  let staleRule=false;
   try {
     await blockedNavigations.observe(tabId, url, async (destination) => {
-      matched = await rememberBlockedNavigation(destination);
+      matched = await rememberBlockedNavigation(destination,()=>{staleRule=true;});
       return matched;
     });
   } finally {
     // Preserve statistics independently if session storage failed after
     // matching/remembering the host in the existing local transaction.
-    if (matched) {
+    if (matched && !staleRule) {
       const at=typeof timestamp==="number"&&Number.isFinite(timestamp)?Math.floor(timestamp):Date.now();
       const id="nav:"+tabId+":"+(timestamp??crypto.randomUUID());
       await runStatsJob(()=>recordBlockedNavigation(matched!,id,at));
@@ -573,7 +578,12 @@ async function migrateAndSyncRules(): Promise<void> {
   ], "Start Tab startup reconciliation was incomplete");
 }
 
-async function reconcileSchedules(): Promise<void> {
+let scheduleJob:Promise<void>=Promise.resolve();
+function reconcileSchedules():Promise<void>{
+  const next=scheduleJob.catch(ignoreBackgroundError).then(reconcileSchedulesOnce);
+  scheduleJob=next;return next;
+}
+async function reconcileSchedulesOnce(): Promise<void> {
   const stored=await chrome.storage.local.get(SCHEDULE_KEY);
   if (!stored[SCHEDULE_KEY] || !Object.keys(stored[SCHEDULE_KEY]).length) {
     if(await chrome.alarms.get(SCHEDULE_ALARM))await chrome.alarms.clear(SCHEDULE_ALARM); return;
@@ -591,6 +601,9 @@ chrome.storage.onChanged?.addListener((changes,area)=>{
   if(area==="local" && Object.hasOwn(changes,SCHEDULE_KEY)) void reconcileSchedules().catch(ignoreBackgroundError);
 });
 void reconcileSchedules().catch(ignoreBackgroundError);
+// Alarms may be delayed during sleep. Focus changes give a resumed browser
+// another chance to restore the current schedule without changing settings.
+chrome.windows?.onFocusChanged?.addListener(()=>void reconcileSchedules().catch(ignoreBackgroundError));
 
 async function pruneHistory():Promise<void>{
   if(chrome.extension?.inIncognitoContext)return;

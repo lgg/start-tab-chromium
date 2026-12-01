@@ -7,7 +7,7 @@ import { sendMessage } from "./messages.js";
 import { MAX_BLOCKED_SITES } from "./platform-limits.js";
 import { withStorageLock } from "./storage-lock.js";
 import { activeScheduledSites, normalizeSchedules, parseSchedule, SCHEDULE_KEY, type SiteSchedule } from "./blocker-schedule.js";
-import { appendHistory, eventFor, HISTORY_KEY } from "./blocker-history.js";
+import { appendHistory, eventFor, HISTORY_KEY, HISTORY_PAGE_STATS_KEY } from "./blocker-history.js";
 
 const STORAGE_KEY = "blockedSites";
 const LEGACY_STORAGE_KEY = "blocked";
@@ -177,6 +177,18 @@ async function writeCanonicalLastBlockedUrls(urls: Record<string, string>): Prom
   await chrome.storage.local.set({ [LAST_BLOCKED_URLS_KEY]: urls });
 }
 
+/** Coherent Options read: schedule/history never expose an uncommitted DNR mutation. */
+export async function getBlockerViewSnapshot():Promise<{sites:string[];schedules:ReturnType<typeof normalizeSchedules>;history:unknown;showPageStats:boolean;privateContext:boolean}> {
+  await migrateLegacyStorage();
+  return withStorageLock("data-write",async()=>{
+    const privateContext=chrome.extension?.inIncognitoContext===true;
+    const raw=await chrome.storage.local.get(privateContext?[STORAGE_KEY,SCHEDULE_KEY]:[STORAGE_KEY,SCHEDULE_KEY,HISTORY_KEY,HISTORY_PAGE_STATS_KEY]);
+    const sites=normalizeBlockedSites(raw[STORAGE_KEY]);
+    return {sites,schedules:normalizeSchedules(raw[SCHEDULE_KEY],sites),history:privateContext?undefined:raw[HISTORY_KEY],
+      showPageStats:!privateContext&&raw[HISTORY_PAGE_STATS_KEY]===true,privateContext};
+  });
+}
+
 export async function getBlockedSites(): Promise<string[]> {
   await migrateLegacyStorage();
   // A blocklist mutation publishes storage before DNR and its revision.
@@ -263,13 +275,27 @@ export async function isBlocked(url: string): Promise<boolean> {
  * same locked blocklist snapshot. The worker uses this return value for stats,
  * avoiding a second match against possibly changed storage.
  */
-export async function rememberBlockedNavigation(url: string): Promise<string | null> {
+export async function rememberBlockedNavigation(url: string, onStaleRule?: (host:string)=>void): Promise<string | null> {
   const urlHost = hostFromUrl(url);
   if (!urlHost) return null;
   await migrateLegacyStorage();
   return withStorageLock("data-write", async () => {
     const sites = await readBlockedSites();
     const host = matchingBlockedSite(urlHost, await activeSites(sites));
+    // When a schedule boundary was missed, a still-installed redirect may
+    // target an inactive site (or a more-specific inactive child). Preserve
+    // the real original URL in the tab registry, not in synced statistics.
+    if(onStaleRule){
+      const raw=(await chrome.storage.local.get(SCHEDULE_KEY))[SCHEDULE_KEY];
+      if(Object.keys(normalizeSchedules(raw,sites)).length){
+        const installed=(await readDynamicRulesSnapshot()).map(rule=>parseBlocklistDynamicRule(rule)!.site);
+        const installedHost=matchingBlockedSite(urlHost,installed);
+        if(installedHost!==host){
+          if(installedHost)onStaleRule(installedHost);
+          return installedHost;
+        }
+      }
+    }
     if (!host) return null;
     const { snapshot, urls: storedUrls } = await readLastBlockedUrlSnapshot();
     const urls = lastBlockedUrlsForSites(storedUrls, sites);
@@ -768,16 +794,16 @@ export async function setSiteSchedule(site: string, value: SiteSchedule | null, 
     if(JSON.stringify(schedules[host]??null)!==JSON.stringify(expected===null?null:parseSchedule(expected))) throw new Error("Schedule changed; reopen the editor");
     const rules=await readDynamicRulesSnapshot();
     if(parsed===null) delete schedules[host]; else schedules[host]=parsed;
+    if(JSON.stringify(schedules[host]??null)===JSON.stringify(expected===null?null:parseSchedule(expected)))return;
     try {
-      await chrome.storage.local.set({[SCHEDULE_KEY]:schedules});
+      if(Object.keys(schedules).length)await chrome.storage.local.set({[SCHEDULE_KEY]:schedules});
+      else await chrome.storage.local.remove(SCHEDULE_KEY);
       await replaceDynamicRules(sites);
       await markStartTabDataChanged();
     } catch(error) {
       await runIndependentEffects([
-        async()=>{for(const key of [SCHEDULE_KEY,DATA_REVISION_KEY]) {
-          if(Object.hasOwn(snapshot,key)) await chrome.storage.local.set({[key]:snapshot[key]});
-          else await chrome.storage.local.remove(key);
-        }},
+        ()=>runIndependentEffects([SCHEDULE_KEY,DATA_REVISION_KEY].map(key=>()=>Object.hasOwn(snapshot,key)
+          ?chrome.storage.local.set({[key]:snapshot[key]}):chrome.storage.local.remove(key)),"Schedule storage rollback incomplete"),
         ()=>restoreDynamicRulesSnapshot(rules),
       ],"Schedule rollback incomplete");
       throw error;

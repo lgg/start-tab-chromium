@@ -299,5 +299,6 @@
   "historySource_restore": {"message":"Восстановление резервной копии"},
   "historyShowPageStats": {"message":"Показывать статистику сайта за 24 часа на странице блокировки"},
   "historyRefresh": {"message":"Обновить историю"},
-  "blockedHistorySummary": {"message":"За 24 часа: попыток — {attempted}, предотвращено — {avoided}, одноразовых доступов — {access}. Данные с"}
+  "blockedHistorySummary": {"message":"За 24 часа: попыток — {attempted}, предотвращено — {avoided}, одноразовых доступов — {access}. Данные с"},
+  "historyUnavailablePrivate": {"message":"Детальная история блокировок недоступна в режиме инкогнито."}
 }
