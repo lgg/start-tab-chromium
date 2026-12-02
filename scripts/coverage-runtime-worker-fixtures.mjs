@@ -47,7 +47,7 @@ try{
   const rejected=await rt.completeClockInstance(timer.id,"stale-token");
   assert.equal(rejected.completed,false);assert.equal(rejected.clock.running,true);
   assert.equal(rejected.clock.completionToken,running.completionToken);
-  const finished=await rt.completeClockInstance(timer.id,running.completionToken);
+  const finished=await rt.completeClockInstance(timer.id,null);
   assert.equal(finished.completed,true);assert.equal(finished.clock.running,false);
   await syncRules();
   await import("../src/service-worker.js");
@@ -74,6 +74,20 @@ try{
   await ok({type:"set-blocker-page-stats",enabled:false});
   assert.equal((await ok({type:"blocked-history-summary",host:"example.com"},sender)).historySummary,undefined);
   assert.equal((await ok({type:"blocked-history-summary",host:"example.com"},{...sender,tab:{id:1,incognito:true}})).historySummary,undefined);
+  // Context-level incognito is distinct from a sender's tab flag.
+  chrome.extension={inIncognitoContext:true};
+  await bad({type:"set-blocker-page-stats",enabled:true});
+  await bad({type:"clear-blocker-history"});
+  assert.equal((await ok({type:"blocked-history-summary",host:"example.com"},sender)).historySummary,undefined);
+  await local.set({[NAVIGATION_DEDUPE_KEY]:{private:now-2*86400000}});
+  chrome.alarms.onAlarm.emit({name:"blocker-history-retention"});
+  await delay(20);
+  assert.ok(control.state[NAVIGATION_DEDUPE_KEY].private);
+  delete chrome.extension;
+  // The blocked document can disappear between the two frame checks.
+  const getFrame=chrome.webNavigation.getFrame;let frames=0;
+  chrome.webNavigation.getFrame=async x=>++frames===1?getFrame(x):{url:"https://elsewhere.example/",documentId:"new-doc",documentLifecycle:"active"};
+  try{assert.equal((await ok({type:"blocked-history-summary",host:"example.com"},sender)).historySummary,undefined);assert.ok(frames>=2)}finally{chrome.webNavigation.getFrame=getFrame}
   chrome.webNavigation.onErrorOccurred.emit({tabId:1,frameId:0,url:"https://example.com/"});
   chrome.webNavigation.onErrorOccurred.emit({tabId:1,frameId:1,url:"https://example.com/"});
   chrome.alarms.onAlarm.emit({name:SCHEDULE_ALARM});

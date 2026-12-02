@@ -159,40 +159,40 @@ const createEffectPanel = (selected: AnimatedEffectId): (() => EffectConfig) => 
 const current = normalizeEffectConfig({ effect: selected }, existing.config);
 const speed = numberInput(current.speed, 0.05, selected === "noise" ? NOISE_EFFECT_LIMITS.speed : 4);
 const intensity = numberInput(current.intensity, 0, selected === "noise" ? NOISE_EFFECT_LIMITS.intensity : 1);
-switch (selected) {
+switch (current.effect) {
 case "animated-gradient": {
-const angle = numberInput(current?.effect === "animated-gradient" ? current.angle : 135, 0, 360);
-const colors = textInput(current?.effect === "animated-gradient" ? current.colors.join(", ") : "#111827, #312e81, #0f766e, #111827");
+const angle = numberInput(current.angle, 0, 360);
+const colors = textInput(current.colors.join(", "));
 effectFields.append(field(i18n.t("effectSpeed"), speed), field(i18n.t("effectIntensity"), intensity), field(i18n.t("effectAngle"), angle), field(i18n.t("effectColors"), colors, true));
 return () => ({ effect: "animated-gradient", speed: readNumber(speed, 1), intensity: readNumber(intensity, 0.8), angle: readNumber(angle, 135), colors: splitCssColors(colors.value) });
 }
 case "aurora": {
-const blur = numberInput(current?.effect === "aurora" ? current.blur : 72, 0, 160);
+const blur = numberInput(current.blur, 0, 160);
 effectFields.append(field(i18n.t("effectSpeed"), speed), field(i18n.t("effectIntensity"), intensity), field(i18n.t("effectBlur"), blur));
 return () => ({ effect: "aurora", speed: readNumber(speed, 1), intensity: readNumber(intensity, 0.65), blur: readNumber(blur, 72) });
 }
 case "mesh": {
-const scale = numberInput(current?.effect === "mesh" ? current.scale : 1, 0.25, 4);
+const scale = numberInput(current.scale, 0.25, 4);
 effectFields.append(field(i18n.t("effectSpeed"), speed), field(i18n.t("effectIntensity"), intensity), field(i18n.t("effectScale"), scale));
 return () => ({ effect: "mesh", speed: readNumber(speed, 0.7), intensity: readNumber(intensity, 0.75), scale: readNumber(scale, 1) });
 }
 case "spotlight": {
-const size = numberInput(current?.effect === "spotlight" ? current.size : 62, 10, 180);
+const size = numberInput(current.size, 10, 180);
 effectFields.append(field(i18n.t("effectSpeed"), speed), field(i18n.t("effectIntensity"), intensity), field(i18n.t("effectSize"), size));
 return () => ({ effect: "spotlight", speed: readNumber(speed, 0.65), intensity: readNumber(intensity, 0.72), size: readNumber(size, 62) });
 }
 case "noise": {
-const animated = checkbox(current?.effect === "noise" ? current.animated : false);
+const animated = checkbox(current.animated);
 effectFields.append(field(i18n.t("effectIntensity"), intensity), field(i18n.t("effectAnimated"), animated), field(i18n.t("effectSpeed"), speed));
 return () => ({ effect: "noise", intensity: readNumber(intensity, 0.22), animated: animated.checked, speed: readNumber(speed, 0.5) });
 }
 case "matrix": {
-const density = numberInput(current?.effect === "matrix" ? current.density : 0.55, 0.1, 1);
+const density = numberInput(current.density, 0.1, 1);
 effectFields.append(field(i18n.t("effectSpeed"), speed), field(i18n.t("effectIntensity"), intensity), field(i18n.t("effectDensity"), density));
 return () => ({ effect: "matrix", speed: readNumber(speed, 1), intensity: readNumber(intensity, 0.7), density: readNumber(density, 0.55) });
 }
 case "cyberpunk": {
-const scanlines = checkbox(current?.effect === "cyberpunk" ? current.scanlines : true);
+const scanlines = checkbox(current.scanlines);
 effectFields.append(field(i18n.t("effectSpeed"), speed), field(i18n.t("effectIntensity"), intensity), field(i18n.t("effectScanlines"), scanlines));
 return () => ({ effect: "cyberpunk", speed: readNumber(speed, 1.1), intensity: readNumber(intensity, 0.72), scanlines: scanlines.checked });
 }

@@ -12,6 +12,19 @@ const local=chrome.storage.local,dnr=chrome.declarativeNetRequest;
 const expired={version:1,intervals:[],exceptions:[],until:Date.now()-1};
 const scheduled={version:1,intervals:[],exceptions:[],until:Date.now()+86400000};
 await bl.syncRules();
+// An old or foreign redirect can reference a percent-encoded malformed
+// hostname. Ownership inspection must not crash or remove that rule.
+{
+  const site="%zz.example";
+  assert.throws(()=>new URL("https://"+site+"/"));
+  const foreign={id:999,priority:2,action:{type:"redirect",redirect:{url:chrome.runtime.getURL("blocked.html?site="+encodeURIComponent(site)+"&owner=start-tab-blocklist-v1")}},condition:{requestDomains:["example.net"],resourceTypes:["main_frame"]}};
+  await dnr.updateDynamicRules({addRules:[foreign]});
+  try{
+    assert.equal((await bl.readDynamicRulesSnapshot()).some(rule=>rule.id===foreign.id),false);
+    await bl.syncRules();
+    assert.deepEqual((await dnr.getDynamicRules()).find(rule=>rule.id===foreign.id),foreign);
+  }finally{await dnr.updateDynamicRules({removeRuleIds:[foreign.id]})}
+}
 // Simulate storage changing while the worker is asleep: the installed child
 // rule still wins, but the history must not record a false avoided visit.
 await local.set({[SCHEDULE_KEY]:{"sub.example.com":expired}});
@@ -66,6 +79,25 @@ assert.deepEqual(control.state[HISTORY_KEY],history);
 await bl.unblockHost("private.example");
 delete chrome.extension;
 const exported=await backup.exportBackup();
+// Restore in a private worker must not add private history records.
+chrome.extension={inIncognitoContext:true};
+const privateHistory=structuredClone(control.state[HISTORY_KEY]);
+const privateBackup=structuredClone(exported);
+privateBackup.storage.blockedSites=["private-restore.example"];
+privateBackup.storage.lastBlockedUrls={};
+await backup.importBackup(privateBackup);
+assert.deepEqual(control.state.blockedSites,["private-restore.example"]);
+assert.deepEqual(control.state[HISTORY_KEY],privateHistory);
+await backup.importBackup(exported);
+delete chrome.extension;
+// Schedule metadata is pruned when an entry is removed, not silently
+// retained and reapplied if that domain is added again later.
+await bl.setSiteSchedule("sub.example.com",expired,null);
+await bl.unblockHost("sub.example.com");
+assert.equal(Object.hasOwn(control.state[SCHEDULE_KEY]??{},"sub.example.com"),false);
+await bl.blockHost("sub.example.com");
+assert.equal(await bl.blockedSiteForUrl("https://sub.example.com/"),"sub.example.com");
+await local.remove(SCHEDULE_KEY);
 const corrupt=structuredClone(exported);
 corrupt.storage.focusStats.version=0;
 assert.throws(()=>backup.migrateBackup(corrupt),/focusStats\.version/);
@@ -96,6 +128,50 @@ const nextTicket=async()=>{const token=await access.begin(sender,"example.com","
 try{
   assert.throws(()=>accessDestination("https://example.com/"+"x".repeat(1801),"example.com"),/Invalid/);
   await access.recover();
+  // Missing API or private context must fail closed even on first recovery.
+  const getSession=dnr.getSessionRules;
+  const unavailable=new OneTimeAccess(async()=>true,async()=>original,async()=>{},async()=>"example.com");
+  chrome.extension={inIncognitoContext:true};
+  await unavailable.recover();
+  await assert.rejects(unavailable.begin(sender,"example.com","work"),/regular top-level/);
+  assert.equal(unavailable.alarm("blocker-access-expiry:5"),true);
+  delete chrome.extension;
+  delete dnr.getSessionRules;
+  try{
+    await unavailable.recover();
+    await assert.rejects(unavailable.begin(sender,"example.com","work"),/Session rules unavailable/);
+    assert.equal(unavailable.alarm("blocker-access-expiry:5"),true);
+    await delay(20);
+  }finally{dnr.getSessionRules=getSession}
+  await access.sent(999,original);
+  // Reserve the entire ID interval with unrelated rules. No foreign rule
+  // may be removed, and no new allow rule may be installed.
+  const foreign=Array.from({length:10000},(_,i)=>({id:1000000000+i,priority:1,action:{type:"block"},condition:{urlFilter:"||unrelated.example^",resourceTypes:["main_frame"]}}));
+  await sessionUpdate({addRules:foreign});
+  let full=await nextTicket();
+  await assert.rejects(access.finish(sender,"example.com",full),/Session rule capacity reached/);
+  assert.equal(await ruleCount(),foreign.length);
+  assert.deepEqual((await dnr.getSessionRules()).map(r=>r.id),foreign.map(r=>r.id));
+  await sessionUpdate({removeRuleIds:foreign.slice(1).map(r=>r.id)});
+  await grant();
+  assert.ok((await dnr.getSessionRules()).some(r=>r.id===1000000001&&r.action.type==="allow"));
+  await access.end(5);assert.equal(await ruleCount(),1);
+  await sessionUpdate({removeRuleIds:[foreign[0].id]});
+  // A navigation event between installation and the post-installation
+  // validation must invalidate the grant and prevent tabs.update.
+  const previousUpdates=control.calls.filter(c=>c[0]==="update").length;
+  let invalidation;
+  dnr.updateSessionRules=async x=>{
+    await sessionUpdate(x);
+    if(x.addRules?.length)invalidation=access.end(5);
+  };
+  try{
+    const pending=await nextTicket();
+    await assert.rejects(access.finish(sender,"example.com",pending),/Blocking state or document changed/);
+    await invalidation;
+    assert.equal(await ruleCount(),0);
+    assert.equal(control.calls.filter(c=>c[0]==="update").length,previousUpdates);
+  }finally{dnr.updateSessionRules=sessionUpdate}
   current=false;await assert.rejects(access.begin(sender,"example.com","work"),/changed/);current=true;
   destination=null;await assert.rejects(access.begin(sender,"example.com","work"),/unavailable/);destination=original;
   let token=await nextTicket();destination=original+"2";
@@ -162,4 +238,20 @@ try{
   await access.end(5);
   assert.equal(await ruleCount(),0);
 }finally{Object.defineProperty(globalThis,"performance",perf);dnr.updateSessionRules=sessionUpdate;dnr.isRegexSupported=regexSupport;chrome.tabs.update=tabUpdate}
+// Exercise a half-hour DST shift directly, independent of random schedule
+// generation. A wall-clock interval beginning inside the skipped range
+// becomes active at the offset change, not at its normalized minute.
+const oldTZ=process.env.TZ;
+try{
+  process.env.TZ="Australia/Lord_Howe";
+  const at=new Date(2026,9,4,0,0);
+  const gap={version:1,intervals:[{days:[0],start:135,end:210}],exceptions:[]};
+  const transition=nextScheduleTransition(gap,at);
+  let expected;
+  for(let t=at.getTime()+60000;t<at.getTime()+6*3600000;t+=60000){
+    if(scheduleActive(gap,new Date(t-1))!==scheduleActive(gap,new Date(t))){expected=t;break}
+  }
+  assert.ok(expected!==undefined);
+  assert.equal(transition,expected);
+}finally{if(oldTZ===undefined)delete process.env.TZ;else process.env.TZ=oldTZ}
 console.log("Coverage completion: schedule transactions, stale rules, private history and scoped grant failure/recovery.");

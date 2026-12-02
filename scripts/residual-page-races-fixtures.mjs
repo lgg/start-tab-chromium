@@ -352,7 +352,7 @@ try{
   // delivery of the request's result is asynchronous. Model that boundary,
   // not an out-of-order storage write, and let a new Options generation
   // finish while the prior Statistics result is still in transit.
-  for(const oldFailure of [false,true]){
+  for(const oldFailure of [false,true,"render"]){
     const dom=await installDom("options/options.html");
     const control=installChrome(seed());
     const store=control.chrome.storage.local,get=store.get;
@@ -369,7 +369,7 @@ try{
         });
         tails.set(name,execution.then(()=>{},()=>{}));
         return execution.then(value=>request.hold
-          ? new Promise((resolve,reject)=>{release=()=>oldFailure?reject(Error("obsolete statistics delivery")):resolve(value)})
+          ? new Promise((resolve,reject)=>{release=()=>oldFailure===true?reject(Error("obsolete statistics delivery")):resolve(value)})
           : value);
       }
     }});
@@ -392,7 +392,20 @@ try{
       await until(()=>document.querySelector("#statistics .stats-grid")&&document.body.getAttribute("aria-busy")!=="true","new statistics generation");
       const latest=one(document,"#statistics");
       const status=one(document,"#status").textContent;
-      release();await delay(50);
+      // A storage rejection is deliberately handled by allSettled.
+      // Independently exercise the outer catch: the old generation's
+      // DOM construction throws after the new section is committed.
+      const create=document.createElement.bind(document);
+      let renderFailed=false;
+      try{
+        if(oldFailure==="render")document.createElement=(tag,...args)=>{
+          if(tag==="span"&&!renderFailed){renderFailed=true;throw Error("obsolete statistics DOM failure")}
+          return create(tag,...args);
+        };
+        release();
+        if(oldFailure==="render")await until(()=>renderFailed,"obsolete render actually rejected");
+        await delay(50);
+      }finally{document.createElement=create}
       assert.equal(document.querySelectorAll("#statistics").length,1);
       assert.equal(one(document,"#statistics"),latest);
       assert.equal(one(document,"#status").textContent,status);

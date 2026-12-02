@@ -135,7 +135,7 @@ export async function loadI18nForPreference(preference: LocalePreference): Promi
   const { locale, catalog } = await mergeCatalogs(preferredLocale, defaultCatalog);
   document.documentElement.lang = locale;
   const t = (key: string, replacements: Record<string, string | number> = {}): string => {
-    const template = Object.hasOwn(catalog, key) ? catalog[key]?.message ?? key : key;
+    const template = Object.hasOwn(catalog, key) ? catalog[key]!.message : key;
     return renderTemplate(template, replacements);
   };
   return { locale, preference, t, list: (key: string) => Object.hasOwn(catalog, key)

@@ -1,4 +1,4 @@
-import { DEFAULT_SEARCH_PROVIDERS, defaultBlockConfig } from "./start-page-defaults.js";
+import { defaultBlockConfig } from "./start-page-defaults.js";
 import type { BlockConfig, BlockConfigFor, BlockType, ValidationIssue } from "./start-page-types.js";
 import {
   booleanValue,
@@ -52,9 +52,9 @@ export function normalizeBlockConfig(
     }
     case "search": {
       const fallback = defaultBlockConfig("search");
-      const providers = normalizeSearchProviders(source.providers, fallback.providers.length ? fallback.providers : DEFAULT_SEARCH_PROVIDERS, `${path}.providers`, issues);
+      const providers = normalizeSearchProviders(source.providers, fallback.providers, `${path}.providers`, issues);
       const requested = trimmedString(source.provider, fallback.provider, 100);
-      return { type, provider: providers.some((provider) => provider.id === requested) ? requested : providers[0]?.id ?? fallback.provider, providers, placeholder: stringValue(source.placeholder, fallback.placeholder, 160) };
+      return { type, provider: providers.some((provider) => provider.id === requested) ? requested : providers[0]!.id, providers, placeholder: stringValue(source.placeholder, fallback.placeholder, 160) };
     }
     case "timer": {
       const fallback = defaultBlockConfig("timer");

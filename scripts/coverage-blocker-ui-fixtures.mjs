@@ -10,7 +10,7 @@ const settings=createDefaultStartPageSettings(100);
 const seed=(extra={})=>({startPageSettings:settings,startPageRuntimeState:normalizeRuntimeState(undefined,settings),localeOverride:"en",blockedSites:["example.com"],...extra});
 let serial=0;
 try{
-  for(const mode of ["success","begin-error","finish-error","missing-token","late-ticket","cancel","private"]){
+  for(const mode of ["success","begin-error","finish-error","missing-token","late-ticket","late-error","cancel","private"]){
     const dom=await installDom("blocked/blocked.html","https://extension.example/blocked.html?site=example.com");
     const control=installChrome(seed({[HISTORY_PAGE_STATS_KEY]:true}));
     const perf=Object.getOwnPropertyDescriptor(globalThis,"performance");
@@ -24,7 +24,7 @@ try{
       if(m.type==="begin-one-time-access"){
         if(mode==="begin-error")return {ok:false,error:"denied"};
         if(mode==="missing-token")return {ok:true};
-        if(mode==="late-ticket")return new Promise(resolve=>release=resolve);
+        if(mode==="late-ticket"||mode==="late-error")return new Promise(resolve=>release=resolve);
         return {ok:true,accessToken:"ticket"};
       }
       if(m.type==="finish-one-time-access"&&mode==="finish-error")return {ok:false,error:"expired"};
@@ -47,8 +47,11 @@ try{
         await until(()=>error.textContent===t.t("accessFailed")&&!access.disabled);
         assert.equal(one(document,"#countdown").hidden,true);continue;
       }
-      if(mode==="late-ticket"){
-        await until(()=>release);window.dispatchEvent(new window.Event("pagehide"));
+      if(mode==="late-ticket"||mode==="late-error"){
+        await until(()=>release);
+        event(access,"click");assert.equal(control.messages.filter(m=>m.type==="begin-one-time-access").length,1);
+        window.dispatchEvent(new window.Event("pagehide"));
+        if(mode==="late-error"){release({ok:false,error:"worker unavailable"});await delay(20);assert.equal(tick,undefined);continue;}
         release({ok:true,accessToken:"ticket"});await until(()=>control.messages.some(m=>m.type==="cancel-one-time-access"));
         assert.equal(tick,undefined);continue;
       }
@@ -73,6 +76,30 @@ try{
       }
     }finally{window.dispatchEvent(new window.Event("pagehide"));Object.defineProperty(globalThis,"performance",perf);dom.window.close()}
   }
+  for(const mode of ["expired-startup","expired-countdown"]){
+    const dom=await installDom("blocked/blocked.html","https://extension.example/blocked.html?site=example.com");
+    const expired={version:1,intervals:[],exceptions:[],until:Date.now()-1};
+    const control=installChrome(seed(mode==="expired-startup"?{blockerSchedules:{"example.com":expired}}:{}));
+    const actualLocation=globalThis.location,perf=Object.getOwnPropertyDescriptor(globalThis,"performance");
+    let now=100,tick,redirected;
+    globalThis.location={search:actualLocation.search,replace:url=>redirected=url,reload:()=>{}};
+    Object.defineProperty(globalThis,"performance",{configurable:true,value:{now:()=>now}});
+    window.setInterval=f=>{tick=f;return 1};window.clearInterval=()=>{tick=undefined};
+    control.handler=async m=>m.type==="blocked-original-url"?{ok:true,blockedUrl:"https://example.com/path"}:{ok:true};
+    try{
+      await import("../src/blocked/blocked.ts?schedule-race="+(++serial));
+      if(mode==="expired-countdown"){
+        await until(()=>!one(document,"#unblock").disabled);
+        one(document,"#unblock").click();await until(()=>tick);
+        await chrome.storage.local.set({blockerSchedules:{"example.com":expired}});
+        now+=10001;tick();
+      }
+      await until(()=>redirected==="https://example.com/path");
+      assert.ok(control.messages.some(m=>m.type==="reconcile-blocked-schedule"));
+      assert.equal(control.messages.some(m=>m.type==="unblock"),false);
+      assert.deepEqual(control.state.blockedSites,["example.com"]);
+    }finally{window.dispatchEvent(new window.Event("pagehide"));globalThis.location=actualLocation;Object.defineProperty(globalThis,"performance",perf);dom.window.close()}
+  }
   {
     const dom=await installDom();
     const control=installChrome();
@@ -90,13 +117,37 @@ try{
       button(form,"save").click();
       await until(()=>one(form,'[role="alert"]').textContent.includes("schedule changed"));
       assert.equal(form.isConnected,true);assert.equal(refresh,0);
-      control.handler=async()=>({ok:true});
-      button(form,"save").click();await until(()=>refresh===1);
+      // Non-Error transport rejection still leaves the form available.
+      control.handler=async()=>{throw "transport unavailable"};
+      button(form,"save").click();await until(()=>one(form,'[role="alert"]').textContent.includes("transport unavailable"));
+      assert.equal(refresh,0);
+      // Dispatch a second action while the first save awaits its ack.
+      let resume;
+      control.handler=()=>new Promise(resolve=>resume=resolve);
+      button(form,"save").click();await until(()=>resume);
+      const writes=control.messages.length;
+      event(button(form,"scheduleAlways"),"click");
+      assert.equal(control.messages.length,writes);
+      resume({ok:true});await until(()=>refresh===1);
       assert.equal(form.isConnected,false);
       const m=control.messages.at(-1);
       assert.equal(m.schedule.until,initial.until);assert.equal(m.schedule.from,initial.from);assert.equal(m.schedule.through,initial.through);
+      control.handler=async()=>({ok:true});
       button(root,"scheduleEdit").click();button(root,"scheduleAlways").click();
       await until(()=>refresh===2);assert.equal(control.messages.at(-1).schedule,null);
+      const active=scheduleControl("active.example",{version:1,intervals:[],exceptions:[],until:Date.now()+86400000},i18n,()=>{});
+      assert.ok(active.textContent.includes("scheduleActive"));assert.ok(active.textContent.includes("scheduleNext"));
+      const invalid=scheduleControl("invalid.example",{version:1,intervals:[],exceptions:[],until:Date.now()-1},i18n,()=>{});document.body.append(invalid);
+      assert.ok(invalid.textContent.includes("scheduleInactive"));
+      button(invalid,"scheduleEdit").click();button(invalid,"scheduleAdd").click();
+      const invalidForm=one(invalid,"form"),end=one(invalidForm,'input[placeholder="HH:MM / 24:00"]');
+      end.value="bad time";const oldCount=control.messages.length;submit(invalidForm);
+      assert.equal(control.messages.length,oldCount);
+      // Bypass browser constraint validation only to exercise validation
+      // of a programmatically submitted malformed time (no write allowed).
+      invalidForm.reportValidity=()=>true;
+      submit(invalidForm);assert.equal(one(invalidForm,'[role="alert"]').textContent,"scheduleInvalid");
+      assert.equal(control.messages.length,oldCount);button(invalidForm,"cancel").click();
       const many={...initial,intervals:Array.from({length:32},()=>initial.intervals[0])};
       const editor=scheduleControl("many.example",many,i18n,()=>{});document.body.append(editor);
       button(editor,"scheduleEdit").click();button(editor,"scheduleAdd").click();assert.equal(editor.querySelectorAll("fieldset").length,32);
@@ -135,7 +186,7 @@ try{
       window.confirm=()=>false;button(old,t.t("historyRefresh")).click();await delay(30);assert.equal(blocker(),old);
       window.confirm=()=>true;button(old,t.t("historyRefresh")).click();
       await until(()=>blocker()!==old);assert.equal(document.querySelector(".blocker-editor"),null);
-      const get=chrome.storage.local.get;chrome.storage.local.get=async()=>{throw Error("refresh unavailable")};
+      const get=chrome.storage.local.get;chrome.storage.local.get=async()=>{throw "refresh unavailable"};
       button(blocker(),t.t("historyRefresh")).click();
       await until(()=>one(document,"#status").textContent==="refresh unavailable");
       chrome.storage.local.get=get;
@@ -164,6 +215,32 @@ try{
       button(one(document,"#blocker"),t.t("historyRefresh")).click();
       await until(()=>document.querySelector("#statistics .stats-grid"),"statistics recovered");
     }finally{document.createElement=create;chrome.storage.local.get=get;dom.window.close()}
+  }
+  // Popup shows the configured block even when a temporary schedule is
+  // inactive, so the user can still remove it.
+  {
+    const dom=await installDom("popup/popup.html");
+    const control=installChrome(seed({blockerSchedules:{"example.com":{version:1,intervals:[],exceptions:[],until:Date.now()-1}}}));
+    try{
+      const t=await loadI18n();
+      await import("../src/popup/popup.ts?inactive="+(++serial));
+      await until(()=>one(document,"#note").textContent===t.t("scheduleInactive"));
+      assert.equal(one(document,"#primary").textContent,t.t("removeFromBlocklist"));
+      assert.equal(one(document,"#primary").disabled,false);
+    }finally{dom.window.close()}
+  }
+  // The page wrappers must forward the explicit popup compare-and-swap
+  // host rather than accidentally widening the mutation to a newer site.
+  {
+    const dom=await installDom();const control=installChrome();
+    try{
+      const bl=await import("../src/lib/blocklist.js");
+      control.handler=async()=>({ok:true,changed:true});
+      await bl.blockHost("example.com","example.com");
+      assert.deepEqual(control.messages.at(-1),{type:"block",host:"example.com",popupTargetHost:"example.com"});
+      assert.equal(await bl.unblockHost("example.com",undefined,"sub.example.com"),true);
+      assert.deepEqual(control.messages.at(-1),{type:"unblock",host:"example.com",popupTargetHost:"sub.example.com"});
+    }finally{dom.window.close()}
   }
   // Invalid base catalog must surface a startup error; optional invalid
   // catalogs must not shadow the valid base catalog.
