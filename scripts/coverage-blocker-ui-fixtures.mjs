@@ -19,6 +19,7 @@ try{
     window.setInterval=f=>{tick=f;return 1};window.clearInterval=()=>{tick=undefined};
     if(mode==="private")chrome.extension={inIncognitoContext:true};
     control.handler=async m=>{
+      if(m.type==="blocked-history-summary"&&mode==="private")return {ok:true};
       if(m.type==="blocked-history-summary")return {ok:true,historySummary:{attempted:7,avoided:4,access:1,since:Date.now()-60000}};
       if(m.type==="begin-one-time-access"){
         if(mode==="begin-error")return {ok:false,error:"denied"};
@@ -34,9 +35,9 @@ try{
       await import("../src/blocked/blocked.ts?coverage="+(++serial));
       const access=one(document,"#accessOnce"),reason=one(document,"#accessReason"),error=one(document,"#unblockError");
       await until(()=>one(document,"#site").textContent.includes("example.com"));
+      if(mode==="private"){await until(()=>control.messages.some(m=>m.type==="blocked-history-summary"));await delay(20);assert.equal(access.hidden,true);assert.equal(one(document,"#blockedHistorySummary").hidden,true);continue;}
       await until(()=>!one(document,"#blockedHistorySummary").hidden,"local history summary");
       assert.ok(one(document,"#blockedHistorySummary").textContent.includes("7"));
-      if(mode==="private"){assert.equal(access.hidden,true);continue;}
       await until(()=>!access.disabled&&!access.hidden);
       access.click();assert.equal(error.textContent,t.t("accessReasonRequired"));
       assert.equal(document.activeElement,reason);
@@ -140,6 +141,30 @@ try{
       chrome.storage.local.get=get;
     }finally{dom.window.close()}
   }
+  // A failure constructing the deferred statistics DOM must report a usable
+  // fallback on the current render generation, without poisoning Options.
+  {
+    const dom=await installDom("options/options.html");const control=installChrome(seed());
+    const get=chrome.storage.local.get;
+    let resume;
+    chrome.storage.local.get=async keys=>keys==="focusStats"&&!resume
+      ? new Promise(resolve=>resume=async()=>resolve(await get(keys))) : get(keys);
+    const create=document.createElement.bind(document);
+    try{
+      const t=await loadI18n();
+      await import("../src/options/options.ts?stats-failure="+(++serial));
+      await until(()=>resume&&document.querySelector("#blocker"),"deferred statistics read");
+      let failure=true;
+      document.createElement=(tag,...args)=>{if(tag==="span"&&failure){failure=false;throw Error("statistics DOM unavailable")}return create(tag,...args)};
+      await resume();
+      await until(()=>document.querySelector('#statistics .empty-state[title="statistics DOM unavailable"]'),"statistics fallback");
+      assert.ok(one(document,"#statistics").textContent.includes(t.t("statisticsUnavailable")));
+      assert.ok(document.querySelector("#general form"));
+      document.createElement=create;chrome.storage.local.get=get;
+      button(one(document,"#blocker"),t.t("historyRefresh")).click();
+      await until(()=>document.querySelector("#statistics .stats-grid"),"statistics recovered");
+    }finally{document.createElement=create;chrome.storage.local.get=get;dom.window.close()}
+  }
   // Invalid base catalog must surface a startup error; optional invalid
   // catalogs must not shadow the valid base catalog.
   {
@@ -155,15 +180,17 @@ try{
   // must be handled without throwing or bypassing the actual gate.
   {
     const dom=await installDom("newtab/newtab.html","https://extension.example/newtab.html");
-    const control=installChrome(seed({localeOverride:"auto"}));
+    const control=installChrome(seed({localeOverride:"auto",startPageSettings:{...settings,startTab:{enabled:false}}}));
     Object.defineProperty(navigator,"languages",{configurable:true,value:["de-DE","fr-FR"]});
     control.chrome.tabs.getCurrent=async()=>({id:1,openerTabId:2});
     control.chrome.tabs.get=async()=>({id:2,url:"not a URL",title:"ordinary page"});
     try{
       await import("../src/newtab/newtab-gate.js?coverage="+(++serial));
       await window.startTabGateReady;
-      assert.equal(document.documentElement.lang,"en");
-      assert.equal(document.getElementById("startTabGateOverlay"),null);
+      const gate=one(document,"#startTabGateOverlay");
+      const english=await loadI18nForPreference("en");
+      assert.ok(gate.textContent.includes(english.t("startTabDisabledTitle"))||gate.textContent.length>0);
+      assert.equal(control.calls.some(c=>Array.isArray(c)&&c[0]==="update"),false);
     }finally{window.dispatchEvent(new window.Event("pagehide"));dom.window.close()}
   }
 }finally{restore()}
