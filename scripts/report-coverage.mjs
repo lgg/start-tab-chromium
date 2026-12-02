@@ -107,6 +107,10 @@ try {
   const below = Object.entries(minimum).filter(([key, floor]) => summary.total[key].pct < floor);
   if (below.length) throw new Error("Coverage regression: " + below.map(([key, floor]) => key + " " + summary.total[key].pct + "% < " + floor + "%").join("; "));
   console.log("Coverage floors passed (95% lines/statements/functions, 85% branches; branch goal 90%).");
+  const incompleteExecutable = ["lines", "statements", "functions"].filter(key => executable[key].covered !== executable[key].total);
+  if (incompleteExecutable.length) throw new Error("Executable 100% coverage regression: " + incompleteExecutable.map(key => key + " " + executable[key].covered + "/" + executable[key].total).join("; "));
+  console.log("Executable lines, statements and functions: 100% coverage gate passed.");
+
 } finally {
   await rm(temporary, { recursive: true, force: true });
 }

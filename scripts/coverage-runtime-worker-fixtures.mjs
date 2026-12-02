@@ -26,6 +26,23 @@ try{
   finally{local.get=get;await local.set({startPageSettings:settings})}
   const current=await rt.getStartPageRuntimeState();
   const running=rt.startClockState(rt.defaultClockForBlock(timer),Date.now()-10000);
+  assert.equal(rt.isCurrentClockCompletionToken(running,running.completionToken),true);
+  assert.equal(rt.isCurrentClockCompletionToken(running,null),true);
+  assert.equal(rt.isCurrentClockCompletionToken(running,"stale-token"),false);
+  assert.equal(rt.isCurrentClockCompletionToken(running,""),false);
+  const consumed={...running,lastCompletedToken:running.completionToken};
+  assert.equal(rt.isCurrentClockCompletionToken(consumed,running.completionToken),false);
+  assert.equal(rt.isCurrentClockCompletionToken(consumed,null),false);
+  const idle=rt.defaultClockForBlock(timer);
+  assert.equal(rt.isCurrentClockCompletionToken(idle,null),true);
+  assert.equal(rt.isCurrentClockCompletionToken(idle,running.completionToken),false);
+  // Contradictory imported state must be normalized without replaying a completion.
+  const normalized=rt.normalizeRuntimeState({...current,clocks:{[timer.id]:consumed}},settings);
+  assert.equal(normalized.clocks[timer.id].running,false);
+  assert.equal(normalized.clocks[timer.id].completionToken,null);
+  assert.equal(normalized.clocks[timer.id].lastCompletedToken,running.completionToken);
+  assert.equal(normalized.clocks[timer.id].accumulatedMs,running.durationMs);
+
   await rt.setStartPageRuntimeState({...current,clocks:{[timer.id]:running}});
   const rejected=await rt.completeClockInstance(timer.id,"stale-token");
   assert.equal(rejected.completed,false);assert.equal(rejected.clock.running,true);

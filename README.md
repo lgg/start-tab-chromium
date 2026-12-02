@@ -15,6 +15,7 @@ A customizable new tab page and website blocker for Chromium browsers.<br>Keep y
 ![Platform Chromium](https://img.shields.io/badge/platform-Chromium-7dd3fc)
 ![Manifest V3](https://img.shields.io/badge/manifest-V3-555)
 [![CI](https://github.com/lgg/start-tab-chromium/actions/workflows/ci.yml/badge.svg)](https://github.com/lgg/start-tab-chromium/actions/workflows/ci.yml)
+[![Executable line coverage: 100%](https://img.shields.io/badge/executable%20line%20coverage-100%25-brightgreen)](docs/code-coverage.md)
 
 [Features](#features) · [Installation](#installation) · [Build variants](#build-variants) · [Development](#development) · [Project status](#project-status)
 
