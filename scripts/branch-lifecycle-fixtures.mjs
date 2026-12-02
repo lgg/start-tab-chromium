@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import vm from "node:vm";
+import {fileURLToPath} from "node:url";
 import {installDom,installChrome,installFetch,one,button,until,delay,event,submit,value} from "./ui-fixture-dom.mjs";
 import {createDefaultStartPageSettings} from "../src/lib/start-page-settings.js";
 import {normalizeRuntimeState} from "../src/lib/start-page-runtime.js";
@@ -19,7 +20,7 @@ try{
     const control=installChrome(seed());
     try{
       const gate=await readFile(new URL("../src/newtab/newtab-gate.js",import.meta.url),"utf8");
-      vm.runInThisContext(gate,{filename:new URL("../src/newtab/newtab-gate.js",import.meta.url).pathname});
+      vm.runInThisContext(gate,{filename:fileURLToPath(new URL("../src/newtab/newtab-gate.js",import.meta.url))});
       window.dispatchEvent(new window.Event("pagehide"));
       await window.startTabGateReady;
       assert.equal(control.chrome.storage.onChanged.listeners.size,0);

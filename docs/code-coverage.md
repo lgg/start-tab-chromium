@@ -20,7 +20,7 @@ V8 branch/function counts for never-loaded files are synthetic rather than
 a complete static inventory of their functions/branches; treat these
 percentages as a baseline, not a proof of behavioral completeness.
 Real browser E2E, browser-specific APIs, CSS and HTML are not measured.
-CI enforces measured regression floors of 95% for lines, statements and functions, and 85% for V8 branches. The improvement target for branches is 90% or more. The exact unexecuted branch ranges are printed in the job log. Type-only modules have no executable JavaScript; their synthetic c8 zero is not a missing behavior test.
+CI enforces measured regression floors of 95% for lines, statements and functions, and 85% for V8 branches. The separate executable branch regression floor is 99.2%. The raw floor remains 85% so the original all-source report and its denominator stay unchanged. The exact unexecuted branch ranges are printed in the job log. Type-only modules have no executable JavaScript; their synthetic c8 zero is not a missing behavior test.
 
 The UI and worker integration suite (runner originally introduced in round 55) exercises rendered UI with pinned jsdom 26.1.0 and
 Chrome API doubles: editors, widgets, page entrypoints and worker dispatch.
@@ -32,7 +32,7 @@ The DOM suites now include failure and recovery paths for Browser Sync, blocklis
 
 ## Executable coverage gate
 
-The README badge refers specifically to executable line coverage. The complete raw c8 report is preserved, including type-only modules; the supplementary executable denominator removes only modules syntactically proven to contain type declarations and type-only imports/exports. CI requires exact 100% executable line, statement and function counts (not a rounded percentage) and retains the existing raw c8 regression floors. Branch coverage is separately reported and is not implied by the line-coverage badge. Browser E2E, CSS, HTML and production browser APIs remain outside this metric. No executable files are excluded and no ignore annotations are used to attain the badge.
+The README line badge refers specifically to executable line coverage; the branch badge is the CI-enforced executable branch minimum, not a claim of exact 100% branches. The complete raw c8 report is preserved, including type-only modules; the supplementary executable denominator removes only modules syntactically proven to contain type declarations and type-only imports/exports. CI requires exact 100% executable line, statement and function counts (not a rounded percentage) and retains the existing raw c8 regression floors. Branch coverage is separately reported and is not implied by the line-coverage badge. Browser E2E, CSS, HTML and production browser APIs remain outside this metric. No executable files are excluded and no ignore annotations are used to attain the badge.
 
 
 ## Branch audit
@@ -101,12 +101,12 @@ A classification is not a claim that the line is excluded from coverage.
 | lib/tab-navigation-change.ts | 40 | D | The initial call is same-stack; subsequent call follows an explicit current-token check with no intervening await before invocation. |
 | newtab/block-renderers-integrations.ts | 150, 154 | D | fetchWeather validates the selected view before successful cache insertion. Renderer guards protect against inconsistent future data. |
 | newtab/block-renderers-runtime.ts | 70, 72 | D | requestCompletion is called synchronously after disposed and canComplete checks; the lease is acquired before another await. |
-| newtab/block-renderers-runtime.ts | 92 | R/D | Runtime map replacement during renderer handoff may omit a removed clock; keep last rendered state while cleanup proceeds. |
+| newtab/block-renderers-runtime.ts | 92 | D | The initial render fills the clock entry, and refreshClock projects against the context's own settings. The fallback keeps the last rendered state for future caller changes. |
 | newtab/block-renderers-runtime.ts | 426 | R | Connected obsolete task controls or pending lease must not mutate the new view; test real mounted handoff. |
 | newtab/layout-editor.ts | 487 | D | Pointer cleanup detaches listeners and clears ownership; finish verifies that the session still owns the callback. |
 | newtab/newtab-gate.js | 51, 353, 406 | R/V | Pagehide before initialization and during browser queries already tested; same-stack entry guards and promise-delivery gaps remain. |
 | newtab/newtab.ts | 150 | R | Old onboarding click after disposal must not enter action runner. |
-| newtab/newtab.ts | 350, 359, 366 | R/D | Focus restore must respect an already focused element; text inputs expose selection direction, with null defensively handled. |
+| newtab/newtab.ts | 350, 359, 366 | D | Focus can change via browser DOM focus handling; current renderer runs synchronously, without a focus-transferring cleanup callback. Text inputs with valid selection offsets expose selection direction; null is a defensive DOM fallback. |
 | newtab/newtab.ts | 449 | R | Preset refresh can observe a newly disabled start page without a gate event. |
 | newtab/newtab.ts | 619 | D | Pagehide listener is once-only; disposal is idempotent by design. |
 | newtab/widget-network.ts | 31 | V | finally releases reader lock on success and failures; source line already covered. |
@@ -123,3 +123,27 @@ No coverage exclusions or changed measurement rules are introduced by this
 audit. Revisit R entries if a later production path or browser harness
 allows a new meaningful reproduction; do not manufacture violations of D
 invariants by mutating production constants or replacing validators.
+
+
+### Verified follow-up
+
+CI run [46790121415](https://github.com/lgg/start-tab-chromium/actions/runs/46790121415)
+passed all 110 checks. It measured 14,682 / 14,682 executable lines and
+statements, 1,004 / 1,004 executable functions, and 6,869 / 6,918
+executable branches (99.29%). Six additional residual ranges from the
+55-range baseline are now covered: malformed foreign rule hostname,
+connected stale task controls, expired page action, disabled preset
+refresh, active schedule label, and cancelled modal persistence.
+
+The 99.2%+ README badge describes a conservative CI-enforced minimum,
+not a rounded current percentage. The exact branch inventory, counts and
+remaining ranges are still printed in every CI report. All previously
+reported executable ranges remain in the denominator. The next revision
+also verifies a stale rejected DOM render (as distinct from a stale
+storage read handled by Promise.allSettled) and uses the platform-native
+VM filename for the existing gate-disposal fixture.
+
+Do not turn defensive invariants into fabricated coverage. An absent
+runtime entry, invalid saved-entity result, impossible cache eviction
+key, or same-stack token race should be revisited when an actual caller
+or supported runtime can produce it; otherwise retain the check.

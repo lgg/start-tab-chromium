@@ -106,10 +106,18 @@ try {
   const minimum = { lines: 95, statements: 95, functions: 95, branches: 85 };
   const below = Object.entries(minimum).filter(([key, floor]) => summary.total[key].pct < floor);
   if (below.length) throw new Error("Coverage regression: " + below.map(([key, floor]) => key + " " + summary.total[key].pct + "% < " + floor + "%").join("; "));
-  console.log("Coverage floors passed (95% lines/statements/functions, 85% branches; branch goal 90%).");
+  console.log("Coverage raw floors passed (95% lines/statements/functions, 85% branches).");
   const incompleteExecutable = ["lines", "statements", "functions"].filter(key => executable[key].covered !== executable[key].total);
   if (incompleteExecutable.length) throw new Error("Executable 100% coverage regression: " + incompleteExecutable.map(key => key + " " + executable[key].covered + "/" + executable[key].total).join("; "));
   console.log("Executable lines, statements and functions: 100% coverage gate passed.");
+  // Protect the verified branch baseline while retaining the complete
+  // engine-derived inventory (including defensive and synthetic ranges).
+  // Compare integer counts, not a rounded percentage.
+  if (executable.branches.total === 0 || executable.branches.covered * 1000 < executable.branches.total * 992) {
+    throw new Error("Executable branch coverage regression: " + executable.branches.covered + "/" + executable.branches.total + " (minimum 99.2%)");
+  }
+  console.log("Executable branch coverage: 99.2% minimum gate passed.");
+
 
 } finally {
   await rm(temporary, { recursive: true, force: true });
