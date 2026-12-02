@@ -1,8 +1,16 @@
-# Release Notes — Start Tab 3.1.0
+# Release Notes — Start Tab 3.1.1
 
 ## Release Scope
 
-Start Tab 3.1.0 adds scheduled blocking, one-time access and detailed local history. Full and blocker-only ZIP distributions are published via [GitHub Releases](https://github.com/lgg/start-tab-chromium/releases); the Google-enabled profile requires a real OAuth client and is built separately. This is not a Chrome Web Store release.
+Start Tab 3.1.1 is a patch release packaging the verified coverage improvements and small internal refactorings on top of 3.1.0's scheduled blocking, one-time access and detailed local history. Full and blocker-only ZIP distributions are published via [GitHub Releases](https://github.com/lgg/start-tab-chromium/releases); the Google-enabled profile requires a real OAuth client and is built separately. This is not a Chrome Web Store release.
+
+### Changes in 3.1.1
+
+- Shared clock completion token guard and normalized editor/catalog defaults; retained the existing security and data-validation safeguards.
+- Expanded regression coverage for blocker schedule transitions, one-time grant recovery, private-context handling, stale UI events, storage transactions and asynchronous browser API failures.
+- Verified full CI: [110/110 checks](https://github.com/lgg/start-tab-chromium/actions/runs/46791130874), 14,682/14,682 executable lines and statements, 1,004/1,004 functions and 6,872/6,919 branches (99.32%).
+- CI now enforces exact 100% executable lines, statements and functions, plus a minimum 99.2% executable branch coverage. The remaining defensive and engine-derived ranges stay in the report.
+- No new permissions or schema changes; both ZIP profiles are rebuilt from the updated source. Real Chromium acceptance remains separate from automated fixture coverage.
 
 ### Changes in 3.1.0
 

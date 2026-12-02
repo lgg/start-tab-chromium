@@ -147,3 +147,5 @@ Do not turn defensive invariants into fabricated coverage. An absent
 runtime entry, invalid saved-entity result, impossible cache eviction
 key, or same-stack token race should be revisited when an actual caller
 or supported runtime can produce it; otherwise retain the check.
+
+Final audit CI [46791130874](https://github.com/lgg/start-tab-chromium/actions/runs/46791130874) passed all 110 steps, including the new branch regression gate: 6,872 / 6,919 executable branches (99.32%), with all 14,682 executable lines/statements and 1,004 functions covered. The 47 remaining zero-hit ranges remain in the denominator. This verified source is included in the 3.1.1 patch release.
