@@ -960,6 +960,15 @@ export async function scheduleClockAlarm(instanceId: string, _clock: ClockRuntim
   });
 }
 
+/** A countdown token identifies one completion, not a timer's entire
+ * lifetime. Share the token guard between alarm recovery and completion
+ * so both reject stale commands and already-consumed tokens. */
+export function isCurrentClockCompletionToken(clock: ClockRuntimeState, expectedToken: string | null): boolean {
+  const token = clock.completionToken;
+  return (expectedToken === null || token === expectedToken)
+    && (token === null || clock.lastCompletedToken !== token);
+}
+
 /** A one-shot Chrome alarm is consumed before its handler runs. Re-arm only
  * the still-current countdown after an early wake-up or failed transaction.
  * Recheck under data-write so a later pause, reset or phase change wins. */
@@ -980,7 +989,7 @@ export async function rearmClockAlarmIfPending(
     const runtime = normalizeRuntimeState(items[START_PAGE_RUNTIME_KEY], settings, items[LEGACY_INSTANCE_RUNTIME_KEY]);
     const clock = ownValue(runtime.clocks, instanceId);
     if (!clock?.running || clock.type === "stopwatch" || clock.targetAt === null
-      || clock.completionToken !== token || clock.lastCompletedToken === token) return;
+      || !isCurrentClockCompletionToken(clock, token)) return;
     await chrome.alarms.create(clockAlarmName(instanceId, token), {
       when: Math.max(clock.targetAt, Date.now() + Math.max(100, delayMs)),
     });
@@ -1014,10 +1023,7 @@ export async function completeClockInstance(instanceId: string, expectedToken: s
     if (!current.running || block.type === "stopwatch" || current.targetAt === null || current.targetAt > now) {
       return { state: null, result: { completed: false, block, clock: current, notify: false, focusTimeMs: 0, startedWork: false, completedToken: null } };
     }
-    if (expectedToken && token !== expectedToken) {
-      return { state: null, result: { completed: false, block, clock: current, notify: false, focusTimeMs: 0, startedWork: false, completedToken: null } };
-    }
-    if (token && current.lastCompletedToken === token) {
+    if (!isCurrentClockCompletionToken(current, expectedToken || null)) {
       return { state: null, result: { completed: false, block, clock: current, notify: false, focusTimeMs: 0, startedWork: false, completedToken: null } };
     }
 

@@ -29,3 +29,7 @@ measurement. Run independently with `npm run test:ui`. The browser DOM
 emulator is not a replacement for real Chromium E2E acceptance.
 
 The DOM suites now include failure and recovery paths for Browser Sync, blocklist and DNR transactions, popup and blocked-page lifecycles, provider responses, Options, widget persistence and asynchronous races. A successful commit is tested separately from a successful refresh; failed operations must preserve committed data and user drafts.
+
+## Executable coverage gate
+
+The README badge refers specifically to executable line coverage. The complete raw c8 report is preserved, including type-only modules; the supplementary executable denominator removes only modules syntactically proven to contain type declarations and type-only imports/exports. CI requires exact 100% executable line, statement and function counts (not a rounded percentage) and retains the existing raw c8 regression floors. Branch coverage is separately reported and is not implied by the line-coverage badge. Browser E2E, CSS, HTML and production browser APIs remain outside this metric. No executable files are excluded and no ignore annotations are used to attain the badge.

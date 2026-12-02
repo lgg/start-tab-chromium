@@ -164,6 +164,34 @@ try{
     }finally{dom.window.close()}
   }
 
+  // A newer settings schema can arrive after the initial onboarding read.
+  // Keep the modal and refuse to consume the state instead of writing over
+  // data produced by a newer extension.
+  {
+    const dom=await installDom("newtab/newtab.html","https://extension.example/newtab.html");
+    const s=createDefaultStartPageSettings(100);
+    const control=installChrome({startPageSettings:s,startPageRuntimeState:normalizeRuntimeState(undefined,s),localeOverride:"en",startPageOnboarding:{onboarded:false}});
+    try{
+      const t=await loadI18n();
+      await import("../src/newtab/newtab.ts?future-skip="+(++serial));
+      const modal=()=>document.getElementById("onboarding");
+      await until(()=>modal());
+      const store=control.chrome.storage.local,get=store.get;
+      store.get=async keys=>{
+        const snapshot=await get(keys);
+        if(keys==="startPageOnboarding")control.state.startPageSettings={...control.state.startPageSettings,schemaVersion:999};
+        return snapshot;
+      };
+      const skip=button(modal(),t.t("onboardingSkip"));skip.click();
+      await until(()=>!skip.disabled);
+      assert.ok(modal());
+      assert.equal(control.state.startPageOnboarding.onboarded,false);
+      assert.equal(control.state.startPageSettings.schemaVersion,999);
+      assert.equal(control.messages.length,0);
+      window.dispatchEvent(new window.Event("pagehide"));
+    }finally{dom.window.close()}
+  }
+
   // Two gate changes can arrive while the first onboarding opener waits
   // for the early gate to settle. Exactly one opener may read and mount.
   {
