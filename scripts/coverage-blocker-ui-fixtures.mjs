@@ -132,6 +132,7 @@ try{
       assert.equal(form.isConnected,false);
       const m=control.messages.at(-1);
       assert.equal(m.schedule.until,initial.until);assert.equal(m.schedule.from,initial.from);assert.equal(m.schedule.through,initial.through);
+      control.handler=async()=>({ok:true});
       button(root,"scheduleEdit").click();button(root,"scheduleAlways").click();
       await until(()=>refresh===2);assert.equal(control.messages.at(-1).schedule,null);
       const invalid=scheduleControl("invalid.example",{version:1,intervals:[],exceptions:[],until:Date.now()-1},i18n,()=>{});document.body.append(invalid);
