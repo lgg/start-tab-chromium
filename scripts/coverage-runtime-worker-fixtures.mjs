@@ -22,7 +22,7 @@ try{
     if(Array.isArray(keys)&&keys.includes("startTabDataRevision")&&keys.includes("startPageSettings"))control.state.startPageSettings=future;
     return get(keys);
   };
-  try{await assert.rejects(rt.setStartPageRuntimeState(before),/settings were created by a newer extension/);assert.deepEqual(control.state.startPageRuntimeState,before)}
+  try{await assert.rejects(rt.setStartPageRuntimeState(before),/settings were created by a newer extension/);assert.deepEqual(control.state.startPageRuntimeState,structuredClone(before))}
   finally{local.get=get;await local.set({startPageSettings:settings})}
   const current=await rt.getStartPageRuntimeState();
   const running=rt.startClockState(rt.defaultClockForBlock(timer),Date.now()-10000);
@@ -75,7 +75,7 @@ try{
   await local.set({startPageRuntimeState:overflow});
   const result=await bad({type:"runtime-tasks",instanceId:tasks.id,tasks:[{id:"t",title:"test",done:false,createdAt:0,updatedAt:0}],expectedTasks:[]},{url:chrome.runtime.getURL("newtab.html")});
   assert.match(result.error,/task revision exceeds the safe integer range/);
-  assert.deepEqual(control.state.startPageRuntimeState,overflow);
+  assert.deepEqual(control.state.startPageRuntimeState,structuredClone(overflow));
   await local.set({startPageRuntimeState:snapshot});
 }finally{restore()}
 console.log("Coverage completion: runtime revision guards, stale completion, schedule recovery and worker privacy.");
