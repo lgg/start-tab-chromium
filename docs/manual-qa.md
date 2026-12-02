@@ -42,3 +42,11 @@ Use one row per scenario/browser/build combination:
 | Example (not executed) | — | Not run | — |
 
 Record failures in the [issue tracker](https://github.com/lgg/start-tab-chromium/issues) with reproducible steps and relevant console output. Do not publish credentials, backup contents or other private data. Recheck corrected failures on the final release candidate.
+
+## 3.1.0 blocker acceptance (full and blocker-only)
+
+- Set weekday and overnight schedules, overlapping parent/child sites, explicit exceptions and a temporary end time; verify transitions, sleep/resume, browser restart and local clock/time-zone changes.
+- Confirm legacy always-on sites, JSON backup/restore and Browser Sync preserve schedule configuration.
+- Check mandatory reason, countdown/cancel, one-time access, reload/redirect, stale tabs, expiry and incognito isolation; confirm the original blocklist remains unchanged.
+- Check local event filters, rolling 24-hour boundaries, independent clear, retention, and optional blocked-page statistics. Confirm reasons are absent from exported and synced data.
+- Record real Chromium results separately from automated fixtures; see [blocker limitations](blocker-schedules-access-history.md).

@@ -1,0 +1,75 @@
+name: Release ZIPs
+
+on:
+  push:
+    branches: [master]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-master
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Validate release version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/validate-release-docs.mjs documentation
+          version=$(node -p "require('./package.json').version")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Install and build
+        run: |
+          npm ci --include=dev --no-audit --no-fund
+          npm run typecheck
+          npm run build
+          npm run build:blocker-only
+      - name: Package and verify ZIPs
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          for pair in "build:full" "build-blocker-only:blocker-only"; do
+            dir="${pair%:*}"
+            profile="${pair#*:}"
+            archive="$GITHUB_WORKSPACE/release/start-tab-${profile}-v${VERSION}.zip"
+            (cd "$dir" && zip -q -r "$archive" .)
+            unzip -tq "$archive"
+            unzip -p "$archive" manifest.json | node -e 'let s="";process.stdin.on("data",v=>s+=v);process.stdin.on("end",()=>{if(JSON.parse(s).version!==process.env.VERSION)process.exit(1)})'
+          done
+          (cd release && sha256sum *.zip > SHA256SUMS.txt)
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if gh release view "$tag" --json isDraft --jq '.isDraft' > "$RUNNER_TEMP/release-state" 2>/dev/null; then
+            echo "Release $tag already exists; refusing to overwrite published assets or an existing draft."
+            exit 1
+          fi
+          gh release create "$tag" release/*.zip release/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "Start Tab $VERSION" \
+            --notes-file docs/release.md
+          gh release view "$tag" --json tagName,isDraft,assets,url

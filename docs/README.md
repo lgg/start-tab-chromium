@@ -8,6 +8,7 @@ The [project README](../README.md) is the product overview and installation entr
 | --- | --- |
 | [Deployment](deployment.md) | Build profiles, installation, OAuth and pre-release checks |
 | [Release notes](release.md) | Current source version and release requirements |
+| [Blocker schedules, access and history](blocker-schedules-access-history.md) | Schedule semantics, scoped access, event retention and privacy |
 | [Roadmap](roadmap.md) | Implemented scope, remaining acceptance work and issue tracker |
 | [Manual QA](manual-qa.md) | Baseline and targeted regression checklists |
 | [Code coverage](code-coverage.md) | Automated test commands, thresholds and limitations |

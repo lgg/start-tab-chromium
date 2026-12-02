@@ -1,6 +1,6 @@
 {
   "name": "start-tab",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "description": "Start Tab for Chromium Browsers is a personal website blocker with a configurable custom new tab experience.",
   "repository": "https://github.com/lgg/start-tab-chromium.git",
   "author": "Rahul Gupta-Iwasaki, Fedor (https://github.com/lgg)",

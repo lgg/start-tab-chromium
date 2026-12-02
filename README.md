@@ -8,9 +8,9 @@
 
 A customizable new tab page and website blocker for Chromium browsers.<br>Keep your shortcuts, notes, tasks and focus tools together, and make distracting websites harder to open.
 
-[![INSTALL FROM SOURCE](https://img.shields.io/badge/INSTALL%20FROM%20SOURCE-7dd3fc?style=for-the-badge&logo=googlechrome&logoColor=071018)](#installation)
+[![DOWNLOAD ZIP](https://img.shields.io/badge/DOWNLOAD%20ZIP-7dd3fc?style=for-the-badge&logo=googlechrome&logoColor=071018)](https://github.com/lgg/start-tab-chromium/releases/latest) [Install from source](#build-from-source)
 
-![Current source version v3.0.1](https://img.shields.io/badge/version-v3.0.1-7dd3fc)
+![Current source version v3.1.0](https://img.shields.io/badge/version-v3.1.0-7dd3fc)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Platform Chromium](https://img.shields.io/badge/platform-Chromium-7dd3fc)
 ![Manifest V3](https://img.shields.io/badge/manifest-V3-555)
@@ -22,7 +22,7 @@ A customizable new tab page and website blocker for Chromium browsers.<br>Keep y
 
 ---
 
-English / Russian interface. The version badge identifies the current source, not a published store release.
+English / Russian interface. The version badge identifies the current source. Installable ZIP archives are published via GitHub Releases; no Chrome Web Store listing is implied.
 
 ## Features
 
@@ -50,7 +50,9 @@ Most widgets support multiple independent instances with their own settings and 
 - Blocked main-frame navigations redirect to a local blocked page. Unblocking from that page uses a fixed 10-second countdown, which can be cancelled. Popup and Options removal do not require the countdown. This is a domain-based navigation blocker, not an ad blocker or a network firewall.
 - Track blocked attempts, avoided visits, estimated time saved and Pomodoro/focus sessions. The blocklist supports up to 5,000 sites.
 - Keep the blocker without replacing your browser's new tab page by installing the blocker-only variant.
-- Configure local-time schedules and temporary blocks, request a reason-gated one-time access exception, and inspect local event history. See [blocker scheduling, access and history](docs/blocker-schedules-access-history.md).
+- Configure per-site local-time schedules with weekdays, overnight intervals, date ranges, holiday exceptions and temporary detox blocks. Existing sites remain always-on by default.
+- Request one-time access with a mandatory reason and a cancellable 10-second countdown; the exception is scoped to the original URL and tab, without removing the blocklist entry.
+- Inspect timestamped local blocker history with site, event and date filters, rolling 24-hour counts, and optional blocked-page statistics. Detailed history and reasons are not exported or synced. See [blocker scheduling, access and history](docs/blocker-schedules-access-history.md) for retention and browser limitations.
 
 ### Settings and backups
 
@@ -61,6 +63,17 @@ Most widgets support multiple independent instances with their own settings and 
 Settings and widget data are stored in extension storage by default. Browser Sync transfers backup snapshots via the browser's sync service. Google integrations, weather, IP lookup and remote background images can make external requests. See [data and backup details](docs/settings-inventory.md) and the [permission rationale](docs/release.md#store-permission-rationale).
 
 ## Installation
+
+### Install from a release ZIP (recommended)
+
+1. Open [GitHub Releases](https://github.com/lgg/start-tab-chromium/releases/latest) and download the **full** or **blocker-only** ZIP under Assets (not GitHub's automatic Source code archives).
+2. Extract the ZIP into a permanent folder. The extracted folder must contain `manifest.json` directly.
+3. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the extracted folder.
+4. To update, export a backup, replace the contents of the same installation folder with the new extracted files, then click **Reload** on the extensions page.
+
+The ready-made ZIPs do not require Node.js or npm. Google-enabled builds require your own OAuth client and are built from source.
+
+### Build from source
 
 Build from source with Git and Node.js 22.x (22.15+ for coverage). These instructions do not require a store listing.
 
@@ -122,7 +135,7 @@ npm run build
 npm run build:blocker-only
 ```
 
-CI also checks the Google-enabled profile with a non-production validation ID. CI uses a dedicated Windows self-hosted runner (`start-tab-chromium-ci`); a per-PR/ref concurrency group cancels accidental duplicate runs. It does not use the GitHub Actions cache service or upload build artifacts.
+CI also checks the Google-enabled profile with a non-production validation ID. CI uses a dedicated Windows self-hosted runner (`start-tab-chromium-ci`); a per-PR/ref concurrency group cancels accidental duplicate runs. It does not use the GitHub Actions cache service or upload build artifacts. A separate release workflow publishes full and blocker-only ZIPs when the version on master changes.
 
 - [Coverage and test scope](docs/code-coverage.md)
 - [Runner setup and cleanup](docs/self-hosted-runner.md)
@@ -130,9 +143,9 @@ CI also checks the Google-enabled profile with a non-production validation ID. C
 
 ## Project status
 
-Version 3.0.1 focuses on maintenance and regression fixes for the dashboard architecture introduced in 3.0.0, including backup/restore, stale edits across tabs, native new-tab handling, Calendar dates and notification localization. Storage schema versions are unchanged: settings 4, runtime 2, backup 4, block instance 1 and theme 1.
+Version 3.1.0 adds scheduled website blocking, reason-gated one-time access, and detailed local blocker history, retaining the maintenance fixes from 3.0.1. Existing schema versions remain settings 4, runtime 2, backup 4, block instance 1 and theme 1; schedules and local history have their own versioned records.
 
-Automated tests include UI fixtures with Chrome API doubles. Real browser behavior, Google OAuth and multi-device sync still require manual acceptance testing. The version above identifies the source, not a published store release. See the [deployment guide](docs/deployment.md) for packaging and compatibility checks.
+Automated tests include UI fixtures with Chrome API doubles. Real browser behavior, Google OAuth and multi-device sync still require manual acceptance testing. GitHub ZIP releases are unpacked extension distributions, not store releases. See the [deployment guide](docs/deployment.md) for packaging and compatibility checks.
 
 [Documentation](docs/README.md) · [Release notes](docs/release.md) · [Roadmap](docs/roadmap.md) · [Manual QA](docs/manual-qa.md) · [Report an issue](https://github.com/lgg/start-tab-chromium/issues)
 

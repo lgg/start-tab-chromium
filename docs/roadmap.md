@@ -4,7 +4,7 @@ The current source version is recorded in the [project README](../README.md). Th
 
 ## Implemented
 
-- Website blocker, delayed unblock and focus statistics.
+- Website blocker, delayed unblock, per-site schedules and temporary blocks, reason-gated one-time access, detailed local history and focus statistics (3.1.0).
 - Instance-based dashboard with 16 widget types, six presets and grid/free layout editing.
 - Built-in/custom themes and backgrounds, per-instance settings and independent persisted runtime.
 - Versioned JSON backups, Browser Sync and optional Google Calendar/Drive.
@@ -18,7 +18,7 @@ These are verification tasks, not missing product features or claims of complete
 - Real Chromium acceptance across intended browser versions, profiles and build variants, including native new-tab and vendor Split View behavior.
 - Production Google OAuth, Calendar/Drive and real multi-device Browser Sync.
 - Interactive accessibility, pointer/keyboard, zoom and high-DPI checks.
-- Packaging and store review if a distribution release is planned.
+- GitHub ZIP packaging is automated; store review remains a separate future step.
 
 Use the [manual QA plan](manual-qa.md) to record the results. The [coverage guide](code-coverage.md) explains the automated regression floors and branch-coverage improvement target.
 
