@@ -135,6 +135,8 @@ try{
       control.handler=async()=>({ok:true});
       button(root,"scheduleEdit").click();button(root,"scheduleAlways").click();
       await until(()=>refresh===2);assert.equal(control.messages.at(-1).schedule,null);
+      const active=scheduleControl("active.example",{version:1,intervals:[],exceptions:[],until:Date.now()+86400000},i18n,()=>{});
+      assert.ok(active.textContent.includes("scheduleActive"));assert.ok(active.textContent.includes("scheduleNext"));
       const invalid=scheduleControl("invalid.example",{version:1,intervals:[],exceptions:[],until:Date.now()-1},i18n,()=>{});document.body.append(invalid);
       assert.ok(invalid.textContent.includes("scheduleInactive"));
       button(invalid,"scheduleEdit").click();button(invalid,"scheduleAdd").click();

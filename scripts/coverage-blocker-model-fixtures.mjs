@@ -12,6 +12,19 @@ const local=chrome.storage.local,dnr=chrome.declarativeNetRequest;
 const expired={version:1,intervals:[],exceptions:[],until:Date.now()-1};
 const scheduled={version:1,intervals:[],exceptions:[],until:Date.now()+86400000};
 await bl.syncRules();
+// An old or foreign redirect can reference a percent-encoded malformed
+// hostname. Ownership inspection must not crash or remove that rule.
+{
+  const site="%zz.example";
+  assert.throws(()=>new URL("https://"+site+"/"));
+  const foreign={id:999,priority:2,action:{type:"redirect",redirect:{url:chrome.runtime.getURL("blocked.html?site="+encodeURIComponent(site)+"&owner=start-tab-blocklist-v1")}},condition:{requestDomains:["example.net"],resourceTypes:["main_frame"]}};
+  await dnr.updateDynamicRules({addRules:[foreign]});
+  try{
+    assert.equal((await bl.readDynamicRulesSnapshot()).some(rule=>rule.id===foreign.id),false);
+    await bl.syncRules();
+    assert.deepEqual((await dnr.getDynamicRules()).find(rule=>rule.id===foreign.id),foreign);
+  }finally{await dnr.updateDynamicRules({removeRuleIds:[foreign.id]})}
+}
 // Simulate storage changing while the worker is asleep: the installed child
 // rule still wins, but the history must not record a false avoided visit.
 await local.set({[SCHEDULE_KEY]:{"sub.example.com":expired}});

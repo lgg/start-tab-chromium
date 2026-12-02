@@ -67,3 +67,59 @@ Keep defensive checks where they protect invariants across future changes:
 The exact residual ranges are retained in every CI log. Do not ignore these
 ranges, lower the denominator or publish a 100% branch badge unless the
 measured branch numerator equals its denominator.
+
+
+### Residual range inventory (CI run 46788703513)
+
+Baseline: 6,854 / 6,909 executable V8 branches (99.20%), 100% executable
+lines, statements and functions. The following inventory covers all 55
+zero-hit ranges reported by that run. Line numbers refer to commit
+`87570e7`; ranges may move in subsequent changes.
+
+**R** = reachable at an input, external API or lifecycle boundary;
+**D** = defensive invariant under the current validated/serialized callers,
+not a reason to delete the check;
+**V** = V8 coverage representation / same-stack guard whose independent
+reachability is not established by the current harness.
+A classification is not a claim that the line is excluded from coverage.
+
+| Source (under src/) | Lines | Class | Rationale / regression |
+|---|---|---|---|
+| blocked/blocked.ts | 182 | D | Countdown tick verifies page generation and selects finishAccess only with a ticket; retain the final boundary guard. |
+| lib/backup.ts | 327 | D | All present record containers pass assertBackupPayload before requireFields; missing fields are rejected by the outer required-field check. |
+| lib/blocker-schedule.ts | 119 (2 ranges) | D/V | DST search uses minute-aligned modern transition endpoints; at >1 minute the midpoint must advance. Retain checks for unusual historical offsets. Modern one-hour and half-hour jumps have independent scan fixtures. |
+| lib/blocklist.ts | 155 | D | A nonempty expected URL map is derived from the same raw normalized record before comparison; invalid raw containers normalize empty. |
+| lib/blocklist.ts | 418 | R | Malformed legacy redirect URL hostname can throw during ownership parsing; preserve foreign rule. |
+| lib/chrome-sync.ts | 129 | D | Canonical backup filters return URLs to configured blocked sites; the preceding nonempty-blocklist check returns first. |
+| lib/google-integration.ts | 97 | V | finally releaseLock is exercised by successful and failed/cancelled streaming reads; the engine's residual synthetic range is not a missing production line. |
+| lib/start-page-runtime.ts | 201 | D | Legacy-type lookup is only called for a block present in the same settings array. |
+| lib/start-page-runtime.ts | 899, 1021 | D | Mutation begins with normalizeRuntimeState, which creates a clock for every configured clock block. |
+| lib/start-page-runtime.ts | 1035, 1074 | D | Running normalized Pomodoro has a phase; running countdown with a target has a valid completion token. |
+| lib/start-page-settings.ts | 198 | D | Both migration and mutation stamp a strictly increasing positive revision before persistence. |
+| lib/start-page-settings.ts | 410, 446, 483, 660, 711, 742, 798 | D | Validated ID/type, capacity, uniqueness and canonical normalization preserve saved entities; assertions detect future invariant violations. |
+| lib/start-page-theme-validation.ts | 40, 52 | D | The first built-in theme has an effect; invalid URL with a different fallback kind returns earlier. Keep fallback for future default changes. |
+| lib/tab-navigation-change.ts | 40 | D | The initial call is same-stack; subsequent call follows an explicit current-token check with no intervening await before invocation. |
+| newtab/block-renderers-integrations.ts | 150, 154 | D | fetchWeather validates the selected view before successful cache insertion. Renderer guards protect against inconsistent future data. |
+| newtab/block-renderers-runtime.ts | 70, 72 | D | requestCompletion is called synchronously after disposed and canComplete checks; the lease is acquired before another await. |
+| newtab/block-renderers-runtime.ts | 92 | R/D | Runtime map replacement during renderer handoff may omit a removed clock; keep last rendered state while cleanup proceeds. |
+| newtab/block-renderers-runtime.ts | 426 | R | Connected obsolete task controls or pending lease must not mutate the new view; test real mounted handoff. |
+| newtab/layout-editor.ts | 487 | D | Pointer cleanup detaches listeners and clears ownership; finish verifies that the session still owns the callback. |
+| newtab/newtab-gate.js | 51, 353, 406 | R/V | Pagehide before initialization and during browser queries already tested; same-stack entry guards and promise-delivery gaps remain. |
+| newtab/newtab.ts | 150 | R | Old onboarding click after disposal must not enter action runner. |
+| newtab/newtab.ts | 350, 359, 366 | R/D | Focus restore must respect an already focused element; text inputs expose selection direction, with null defensively handled. |
+| newtab/newtab.ts | 449 | R | Preset refresh can observe a newly disabled start page without a gate event. |
+| newtab/newtab.ts | 619 | D | Pagehide listener is once-only; disposal is idempotent by design. |
+| newtab/widget-network.ts | 31 | V | finally releases reader lock on success and failures; source line already covered. |
+| newtab/widget-request-cache.ts | 26 | D | Eviction runs only at size >= max(1, maxEntries); nonempty Map yields a key. |
+| options/blocker-tools.ts | 27 | R | Active temporary schedule label and next transition; test future expiry. |
+| options/options.ts | 259, 841 | D | Pending guard and tryStart execute synchronously; render has reentrancy protection against future synchronous callbacks. |
+| options/options.ts | 322 | R | Cancel replacement without storage error; localized modal message and preserved drafts. |
+| options/options.ts | 863 | R/V | Obsolete statistics rejection after newer generation already tested in residual-page-races-fixtures; retain guard. |
+| popup/popup.ts | 123, 137 | D | Render is reached under startup/action serialization, and controls remain disabled until committed refresh. Retain generation and pending checks. |
+| service-worker.ts | 329, 349, 355, 362, 374 | D | Validated runtime target plus normalization creates matching task/link/clock maps before/after mutation. |
+| service-worker.ts | 416 | D | Normalized Pomodoro always has a phase, even for imported legacy clocks. |
+
+No coverage exclusions or changed measurement rules are introduced by this
+audit. Revisit R entries if a later production path or browser harness
+allows a new meaningful reproduction; do not manufacture violations of D
+invariants by mutating production constants or replacing validators.

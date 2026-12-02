@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import vm from "node:vm";
-import {installDom,installChrome,installFetch,one,button,until,delay,event} from "./ui-fixture-dom.mjs";
+import {installDom,installChrome,installFetch,one,button,until,delay,event,submit,value} from "./ui-fixture-dom.mjs";
 import {createDefaultStartPageSettings} from "../src/lib/start-page-settings.js";
 import {normalizeRuntimeState} from "../src/lib/start-page-runtime.js";
 import {loadI18n} from "../src/lib/i18n.js";
@@ -127,6 +127,46 @@ try{
       assert.equal(document.querySelector(".fatal-error"),null);
     }finally{dom.window.close()}
   }
+  // A queued click on an obsolete onboarding control must not enter the
+  // action runner after page disposal (including BFCache navigation).
+  {
+    const dom=await installDom("newtab/newtab.html");
+    const control=installChrome(seed({startPageOnboarding:{onboarded:false}}));
+    try{
+      const t=await loadI18n();
+      await import("../src/newtab/newtab.ts?branch-disposed-control="+(++serial));
+      await until(()=>document.getElementById("onboarding"));
+      const skip=button(one(document,"#onboarding"),t.t("onboardingSkip"));
+      window.dispatchEvent(new window.Event("pagehide"));
+      event(skip,"click");await delay(20);
+      assert.equal(control.state.startPageOnboarding.onboarded,false);
+      assert.equal(control.messages.length,0);
+    }finally{dom.window.close()}
+  }
+  // Another tab can disable Start Tab while a preset is waiting for its
+  // authoritative settings refresh, even before the early gate mounts.
+  {
+    const dom=await installDom("newtab/newtab.html");
+    const control=installChrome(seed({startPageOnboarding:{onboarded:false}}));
+    const store=chrome.storage.local,get=store.get;
+    try{
+      await import("../src/newtab/newtab.ts?branch-disabled-preset="+(++serial));
+      await until(()=>document.getElementById("onboarding"));
+      let changed=false;
+      store.get=async keys=>{
+        if(keys==="startPageOnboarding"&&!changed){
+          changed=true;
+          control.state.startPageSettings={...control.state.startPageSettings,startTab:{enabled:false}};
+        }
+        return get(keys);
+      };
+      one(document,"#onboarding .onboarding__presets button").click();
+      await until(()=>changed);await delay(30);
+      assert.equal(control.state.startPageSettings.startTab.enabled,false);
+      assert.equal(control.state.startPageOnboarding.onboarded,false);
+      assert.equal(control.messages.length,0);
+    }finally{store.get=get;window.dispatchEvent(new window.Event("pagehide"));dom.window.close()}
+  }
   // An unrelated Options action must respect the open schedule form.
   {
     const dom=await installDom("options/options.html");
@@ -138,6 +178,21 @@ try{
       const section=one(document,"#blocker");
       button(section,t.t("scheduleEdit")).click();
       const form=one(section,".blocker-editor");let confirmations=0;
+      // A declined replacement is not a storage error. The open modal
+      // must show the localized cancellation and keep both drafts intact.
+      const row=one(document,"#blocks .instance-row");
+      button(row,t.t("edit")).click();
+      const dialog=one(document,"dialog[open]");
+      const input=one(dialog,'input[type="text"]');
+      const draft="Unsaved block with schedule form open";
+      value(input,draft);
+      window.confirm=()=>false;
+      submit(one(dialog,"form"));
+      await until(()=>one(dialog,".form-error").textContent===t.t("editorSaveNotCompleted"));
+      assert.equal(input.value,draft);assert.equal(form.isConnected,true);
+      assert.ok(!control.state.startPageSettings.layout.blocks.some(block=>block.title===draft));
+      window.confirm=()=>true;button(dialog,t.t("cancel")).click();
+      await until(()=>!dialog.isConnected);
       window.confirm=()=>++confirmations===1;
       button(section,t.t("clearBlocklist")).click();await delay(20);
       assert.equal(confirmations,2);
