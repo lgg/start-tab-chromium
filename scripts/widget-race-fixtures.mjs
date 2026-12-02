@@ -531,6 +531,30 @@ try{
     }finally{mounted.dispose();write=previous;window.confirm=oldConfirm}
   }
 
+  // Removing a note in another tab while a failed private draft is
+  // visible must not recreate it on Retry. Discard remains available.
+  {
+    const b={...note,id:"deleted-note-retry"};
+    settings.layout.blocks.push(b);
+    control.state.startPageSettings=normalizeStartPageSettings(settings);
+    context.runtime.notes[b.id]="original";
+    control.state.startPageRuntimeState=structuredClone(context.runtime);
+    const originalWrite=write,view=mount(b);
+    try{
+      write=async()=>{throw Error("save failed before external deletion")};
+      value(one(view.root,"textarea"),"unsaved private text");
+      await until(()=>!one(view.root,".note-save-status").hidden);
+      control.state.startPageSettings.layout.blocks=control.state.startPageSettings.layout.blocks.filter(x=>x.id!==b.id);
+      const count=writes.length;
+      button(view.root,"noteDraftRetry").click();
+      await until(()=>errors.some(e=>/note block changed or was removed/.test(e.message)));
+      assert.equal(writes.length,count);
+      assert.equal(one(view.root,"textarea").value,"unsaved private text");
+      window.confirm=()=>true;
+      button(view.root,"noteDraftDiscard").click();
+      await until(()=>one(view.root,".note-save-status").hidden);
+    }finally{write=originalWrite;view.dispose()}
+  }
   // A queued interval callback after a renderer is disposed must be a
   // no-op even when an expired countdown would otherwise dispatch a command.
   // Two synthetic clicks delivered before disabled state changes share one

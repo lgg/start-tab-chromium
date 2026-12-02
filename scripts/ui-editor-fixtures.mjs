@@ -430,9 +430,10 @@ try {
   {
     const pending=editTheme(theme,i18n);const d=one(document,"dialog[open]");
     value(field(d,"backgroundEffect"),"animated-gradient","change");
-    value(field(d,"effectColors"),"rgb(1, 2, 3), #123456, #abcdef");
+    const colors=["rgb(1, 2, 3)",String.raw`var(--brand\,accent, #123456)`,"var(--theme, \"custom, value\")","#abcdef"];
+    value(field(d,"effectColors"),colors.join(", "));
     submit(one(d,"form"));
-    assert.deepEqual((await pending).background.config.colors,["rgb(1, 2, 3)","#123456","#abcdef"]);
+    assert.deepEqual((await pending).background.config.colors,colors);
   }
   const cancelTheme = editTheme(theme, i18n);
   d = one(document, "dialog[open]");

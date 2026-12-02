@@ -225,4 +225,20 @@ try{
   await access.end(5);
   assert.equal(await ruleCount(),0);
 }finally{Object.defineProperty(globalThis,"performance",perf);dnr.updateSessionRules=sessionUpdate;dnr.isRegexSupported=regexSupport;chrome.tabs.update=tabUpdate}
+// Exercise a half-hour DST shift directly, independent of random schedule
+// generation. A wall-clock interval beginning inside the skipped range
+// becomes active at the offset change, not at its normalized minute.
+const oldTZ=process.env.TZ;
+try{
+  process.env.TZ="Australia/Lord_Howe";
+  const at=new Date(2026,9,4,0,0);
+  const gap={version:1,intervals:[{days:[0],start:135,end:210}],exceptions:[]};
+  const transition=nextScheduleTransition(gap,at);
+  let expected;
+  for(let t=at.getTime()+60000;t<at.getTime()+6*3600000;t+=60000){
+    if(scheduleActive(gap,new Date(t-1))!==scheduleActive(gap,new Date(t))){expected=t;break}
+  }
+  assert.ok(expected!==undefined);
+  assert.equal(transition,expected);
+}finally{if(oldTZ===undefined)delete process.env.TZ;else process.env.TZ=oldTZ}
 console.log("Coverage completion: schedule transactions, stale rules, private history and scoped grant failure/recovery.");

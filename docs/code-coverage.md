@@ -33,3 +33,37 @@ The DOM suites now include failure and recovery paths for Browser Sync, blocklis
 ## Executable coverage gate
 
 The README badge refers specifically to executable line coverage. The complete raw c8 report is preserved, including type-only modules; the supplementary executable denominator removes only modules syntactically proven to contain type declarations and type-only imports/exports. CI requires exact 100% executable line, statement and function counts (not a rounded percentage) and retains the existing raw c8 regression floors. Branch coverage is separately reported and is not implied by the line-coverage badge. Browser E2E, CSS, HTML and production browser APIs remain outside this metric. No executable files are excluded and no ignore annotations are used to attain the badge.
+
+
+## Branch audit
+
+The 100% executable line/statement/function gate is independent of branch
+coverage. The V8 branch inventory is engine-derived; it can change when a
+function is called with different input even without adding source branches.
+Use the exact measured counts from CI rather than treating a raw source
+range as a promise of independently reachable behavior.
+
+The December 2 branch audit exercises real UI actions and simulated browser
+API boundaries: expired schedules, concurrent DNR grants and reserved-rule
+capacity, private-context restores/history, editor retries, stale gate
+queries and notification failures. It does not force impossible conditions
+by replacing production validators or mutating built-in constants.
+
+Keep defensive checks where they protect invariants across future changes:
+- normalized settings must contain entities acknowledged by the save
+  transaction; missing-entity checks are deliberate fail-closed assertions;
+- normalized runtime contains a clock/task/link entry for each compatible
+  block, and running countdowns carry a valid token and phase; fallback
+  values remain defensive against future schema or caller changes;
+- a complete backup's record shapes have already passed outer validation
+  before the required-field helper, and normalized URLs belong to configured
+  blocked sites;
+- an async request can reach its guard through browser event delivery;
+  some same-stack checks (pending leases, disposed callbacks, generation
+  checks) are intentionally redundant under today's callers;
+- V8 may report a synthetic finally/exception branch in a response reader,
+  even when both successful reads and rejecting/cancelled reads are tested.
+
+The exact residual ranges are retained in every CI log. Do not ignore these
+ranges, lower the denominator or publish a 100% branch badge unless the
+measured branch numerator equals its denominator.
