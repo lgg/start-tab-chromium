@@ -213,6 +213,32 @@ try{
       await until(()=>document.querySelector("#statistics .stats-grid"),"statistics recovered");
     }finally{document.createElement=create;chrome.storage.local.get=get;dom.window.close()}
   }
+  // Popup shows the configured block even when a temporary schedule is
+  // inactive, so the user can still remove it.
+  {
+    const dom=await installDom("popup/popup.html");
+    const control=installChrome(seed({blockerSchedules:{"example.com":{version:1,intervals:[],exceptions:[],until:Date.now()-1}}}));
+    try{
+      const t=await loadI18n();
+      await import("../src/popup/popup.ts?inactive="+(++serial));
+      await until(()=>one(document,"#note").textContent===t.t("scheduleInactive"));
+      assert.equal(one(document,"#primary").textContent,t.t("removeFromBlocklist"));
+      assert.equal(one(document,"#primary").disabled,false);
+    }finally{dom.window.close()}
+  }
+  // The page wrappers must forward the explicit popup compare-and-swap
+  // host rather than accidentally widening the mutation to a newer site.
+  {
+    const dom=await installDom();const control=installChrome();
+    try{
+      const bl=await import("../src/lib/blocklist.js");
+      control.handler=async()=>({ok:true,changed:true});
+      await bl.blockHost("example.com","example.com");
+      assert.deepEqual(control.messages.at(-1),{type:"block",host:"example.com",popupTargetHost:"example.com"});
+      assert.equal(await bl.unblockHost("example.com",undefined,"sub.example.com"),true);
+      assert.deepEqual(control.messages.at(-1),{type:"unblock",host:"example.com",popupTargetHost:"sub.example.com"});
+    }finally{dom.window.close()}
+  }
   // Invalid base catalog must surface a startup error; optional invalid
   // catalogs must not shadow the valid base catalog.
   {

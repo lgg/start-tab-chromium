@@ -352,6 +352,26 @@ await local.remove(native.NATIVE_NEW_TAB_BYPASS_KEY);
   }finally{Date.now=originalNow;local.get=originalGet;tabs.create=originalCreate;tabs.get=originalTabGet;tabs.update=originalTabUpdate;tabs.remove=originalTabRemove}
 }
 
+// A duplicate archived grant can be left by an interrupted/older worker.
+// Replacing the current consumed lease must deduplicate that tab and keep
+// the most recent acknowledgement, without touching unrelated leases.
+{
+  const create=tabs.create,get=tabs.get,update=tabs.update;
+  const key=native.NATIVE_NEW_TAB_BYPASS_KEY,previousKey="startTabNativeNewTabPreviousBypasses";
+  const now=Date.now(),prior={tabId:72,expiresAt:now+60000,consumedAt:now};
+  await local.set({[key]:prior,[previousKey]:[{...prior,consumedAt:now-1000},{tabId:71,expiresAt:now+60000,consumedAt:now-2000}]});
+  tabs.create=async options=>{control.tab={id:73,...options};return {...control.tab}};
+  tabs.get=async()=>({...control.tab});
+  tabs.update=async(id,options)=>{control.tab={id,...options};await native.consumeNativeNewTabBypass(id);return {...control.tab}};
+  try{
+    await native.openNativeNewTab({consumptionTimeoutMs:1000,pollIntervalMs:1});
+    const archived=control.state[previousKey];
+    assert.equal(archived.filter(g=>g.tabId===72).length,1);
+    assert.deepEqual(archived.find(g=>g.tabId===72),prior);
+    assert.equal(archived.some(g=>g.tabId===71),true);
+  }finally{tabs.create=create;tabs.get=get;tabs.update=update;await local.remove([key,previousKey])}
+}
+
 const {installDom}=await import("./ui-fixture-dom.mjs");
 const dom=await installDom();
 try{

@@ -273,6 +273,22 @@ try {
     if (type === "pomodoro") assert.equal(one(clock.root, ".clock__phase").textContent, "pomodoroWork");
   }
   const recent = widget("recent");
+  // A clock command can commit successfully while a desktop notification
+  // is rejected. Report that specific failure and retain the saved clock.
+  {
+    const original=control.handler;
+    const c=widget("timer",{},"notification-command");
+    control.handler=async m=>{
+      const ack=await original(m);
+      return {...ack,notificationFailed:true};
+    };
+    const previous=errors.length;
+    button(c.root,"clockStart").click();
+    await until(()=>errors.length>previous&&errors.at(-1).message==="clockCompletedNotificationFailed");
+    await until(()=>!button(c.root,"clockPause").disabled);
+    assert.equal(context.runtime.clocks[c.block.id].running,true);
+    control.handler=original;
+  }
   const browserPinned = widget("browserPinned");
   const stats = widget("stats");
   await until(() => recent.root.querySelector("a"));
@@ -596,6 +612,16 @@ try {
       assert.equal(one(live.root, "a").href, oldTab.url);
       assert.deepEqual(events.map(e => e.listeners.size), listenerCounts.map(n => n+1));
 
+      // Chromium derivatives may omit the tab ID, but the visible URL
+      // remains useful. A title-only mutation must invalidate the list.
+      const idless={pinned:true,title:"ID not exposed",url:"https://idless.example/"};
+      tabs.query=async()=>{calls++;return [oldTab,idless]};
+      tabs.onUpdated.emit(42,{title:"Old renamed"},oldTab);
+      await until(()=>live.root.querySelectorAll("a").length===2);
+      assert.ok([...live.root.querySelectorAll("a")].some(a=>a.href===idless.url));
+      tabs.query=async()=>{calls++;return [oldTab]};
+      tabs.onUpdated.emit(42,{title:"Old pinned"},oldTab);
+      await until(()=>live.root.querySelectorAll("a").length===1);
       const initialCalls = calls;
       const stableLink=one(live.root,"a");
       stableLink.focus();
