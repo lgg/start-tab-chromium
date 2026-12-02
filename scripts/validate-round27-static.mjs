@@ -25,11 +25,11 @@ assert.match(blocklist, /priority: rulePriorityForHost\(host\)/,
   "Every generated redirect rule must use its domain-specificity priority");
 assert.doesNotMatch(blocklist, /excludedRequestDomains/,
   "Specificity must not create growing nested-domain exclusion arrays");
-assert.match(blocklist, /rememberBlockedNavigation\(url: string\): Promise<string \| null>/,
+assert.match(blocklist, /rememberBlockedNavigation\(url: string, onStaleRule\?[^\n]*\): Promise<string \| null>/,
   "Remembered navigation must return its atomically selected blocked site");
-assert.match(worker, /matched = await rememberBlockedNavigation\(destination\);[\s\S]*if \(matched\) await runStatsJob\(\(\) => recordBlockedNavigation\(matched!\)\);/,
+assert.match(worker, /matched = await rememberBlockedNavigation\(destination,\(\)=>\{staleRule=true;\}\);[\s\S]*if \(matched && !staleRule\) \{[\s\S]*await runStatsJob\(\(\)=>recordBlockedNavigation\(matched!,id,at\)\);/,
   "The worker must use the site returned by the locked remember operation");
-assert.doesNotMatch(worker, /blockedSiteForUrl/,
+assert.doesNotMatch(worker.slice(worker.indexOf("async function rememberIfBlocked("),worker.indexOf("async function migrateAndSyncRules(")), /blockedSiteForUrl/,
   "The worker must not perform a separate pre-match before remembered URL persistence");
 
 for (const marker of [

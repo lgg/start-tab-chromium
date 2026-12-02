@@ -15,6 +15,8 @@ import {
 import { runIndependentEffects } from "./independent-effects.js";
 import { localePreferenceFromStored } from "./i18n.js";
 import { restampRestoredState } from "./backup-restore-revisions.js";
+import { appendHistory, eventFor, HISTORY_KEY } from "./blocker-history.js";
+import { normalizeSchedules, SCHEDULE_KEY } from "./blocker-schedule.js";
 import type { SyncMeta } from "./chrome-sync.js";
 import { START_PAGE_SCHEMA_VERSION, RUNTIME_SCHEMA_VERSION, type StartPageSettings, type StartPageRuntimeState } from "./start-page-types.js";
 import { withStorageLock } from "./storage-lock.js";
@@ -53,6 +55,7 @@ const LEGACY_BLOCKED_SITES_KEY = "blocked";
 const STORAGE_KEYS = [
   "blockedSites",
   "lastBlockedUrls",
+  SCHEDULE_KEY,
   START_PAGE_SETTINGS_KEY,
   START_PAGE_RUNTIME_KEY,
   "startPageOnboarding",
@@ -61,7 +64,7 @@ const STORAGE_KEYS = [
 ] as const;
 
 const SNAPSHOT_KEYS = [...STORAGE_KEYS, LEGACY_BLOCKED_SITES_KEY, LEGACY_INSTANCE_RUNTIME_KEY] as const;
-const ROLLBACK_KEYS = [...SNAPSHOT_KEYS, PRE_IMPORT_BACKUP_KEY, DATA_REVISION_KEY, LOCAL_SYNC_META_KEY] as const;
+const ROLLBACK_KEYS = [...SNAPSHOT_KEYS, PRE_IMPORT_BACKUP_KEY, DATA_REVISION_KEY, LOCAL_SYNC_META_KEY, HISTORY_KEY] as const;
 
 export type BackupStorageKey = (typeof STORAGE_KEYS)[number];
 
@@ -216,6 +219,10 @@ function normalizedStorage(
     [START_PAGE_RUNTIME_KEY]: runtime,
     startPageOnboarding: normalizeOnboarding(source.startPageOnboarding),
   };
+  if (Object.hasOwn(source,SCHEDULE_KEY)) {
+    const schedules=normalizeSchedules(source[SCHEDULE_KEY],blockedSites,mode==="strict-import");
+    if(Object.keys(schedules).length)storage[SCHEDULE_KEY]=schedules;
+  }
   if (Object.prototype.hasOwnProperty.call(source, FOCUS_STATS_KEY)) {
     storage[FOCUS_STATS_KEY] = normalizeFocusStats(source[FOCUS_STATS_KEY]);
   }
@@ -230,7 +237,7 @@ function currentSchema(storage: Record<string, unknown>, exportedAt: string, sna
     exportedAt,
     snapshotId,
     complete: true,
-    schema: { version: BACKUP_VERSION, storageKeys: [...STORAGE_KEYS] },
+    schema: { version: BACKUP_VERSION, storageKeys: STORAGE_KEYS.filter(key=>key!==SCHEDULE_KEY||Object.hasOwn(storage,key)) },
     storage,
   };
 }
@@ -309,6 +316,7 @@ function assertDeclaredBackupShape(value: BackupLike): void {
     throw new Error("Invalid Start Tab backup schema");
   }
   const storage = value.storage;
+  if(schema.storageKeys.includes(SCHEDULE_KEY)!==Object.hasOwn(storage,SCHEDULE_KEY))throw new Error("Invalid Start Tab backup section: blockerSchedules");
   const required = ["blockedSites", START_PAGE_SETTINGS_KEY, START_PAGE_RUNTIME_KEY, "lastBlockedUrls", "startPageOnboarding"];
   for (const key of required) {
     if (!schema.storageKeys.includes(key) || !Object.hasOwn(storage, key)) {
@@ -482,6 +490,12 @@ export async function importBackup(value: unknown, options: BackupImportOptions 
       await markStartTabDataChanged(Math.max(restored.revision, options.dataRevisionAt ?? restored.revision));
       if (options.syncBaseline) {
         await chrome.storage.local.set({ [LOCAL_SYNC_META_KEY]: options.syncBaseline });
+      }
+      if(!chrome.extension?.inIncognitoContext){
+        const before=normalizeBlockedSites(current.blockedSites),after=normalizeBlockedSites(next.blockedSites);
+        const changes=[...after.filter(site=>!before.includes(site)).map(site=>eventFor(site,"added","restore")),
+          ...before.filter(site=>!after.includes(site)).map(site=>eventFor(site,"removed","restore"))];
+        if(changes.length)await chrome.storage.local.set({[HISTORY_KEY]:appendHistory(current[HISTORY_KEY],changes)});
       }
     } catch (error) {
       try {

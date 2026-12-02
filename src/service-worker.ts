@@ -13,6 +13,9 @@ import {
   replaceBlockedSites,
   syncRules,
   unblockHost,
+  setSiteSchedule,
+  blockedSiteForUrl,
+  reconcileScheduledRules,
 } from "./lib/blocklist.js";
 import {
   recordBlockedNavigation,
@@ -21,6 +24,9 @@ import {
   recordUnblockAfterCountdown,
   resetFocusStats,
 } from "./lib/focus-stats.js";
+import { OneTimeAccess } from "./lib/one-time-access.js";
+import { normalizeSchedules, SCHEDULE_ALARM, SCHEDULE_KEY } from "./lib/blocker-schedule.js";
+import { appendHistory, eventFor, HISTORY_KEY, HISTORY_PAGE_STATS_KEY, NAVIGATION_DEDUPE_KEY, historySummary, navigationDedupe, normalizeHistory, type BlockerHistorySummary } from "./lib/blocker-history.js";
 import { ownValue } from "./lib/dictionary.js";
 import { getLocalePreference } from "./lib/i18n.js";
 import { withStorageLock } from "./lib/storage-lock.js";
@@ -74,6 +80,8 @@ const NEW_TAB_INTERNAL_SCHEMES = new Set([
 ]);
 
 interface HandlerResult {
+  historySummary?: BlockerHistorySummary;
+  accessToken?: string;
   changed?: boolean;
   runtimeUpdatedAt?: number;
   savedSettings?: StartPageSettings;
@@ -88,6 +96,16 @@ let statsJob: Promise<void> = Promise.resolve();
 let nativeTabJob: Promise<void> = Promise.resolve();
 const blockedNavigations = new BlockedNavigationRegistry(() => chrome.storage.session);
 const blockedPageUrl = (): string => chrome.runtime.getURL("blocked.html");
+const oneTimeAccess=new OneTimeAccess(
+  (sender,site)=>isCurrentBlockedPageSender(sender,blockedPageUrl(),site,id=>chrome.tabs.get(id),id=>chrome.webNavigation.getFrame({tabId:id,frameId:0})),
+  (tab,site)=>blockedNavigations.lookup(tab,site),
+  async(site,reason)=>withStorageLock("data-write",async()=>{
+    const snapshot=await chrome.storage.local.get(HISTORY_KEY);
+    await chrome.storage.local.set({[HISTORY_KEY]:appendHistory(snapshot[HISTORY_KEY],[eventFor(site,"access","access",Date.now(),reason)])});
+  }),
+  blockedSiteForUrl,
+);
+void oneTimeAccess.recover().catch(ignoreBackgroundError);
 
 const newTabRedirectGuard = new NewTabRedirectGuard({
   isEligible: (url) => !isStartTabUrl(url) && isBrowserNewTabUrl(url),
@@ -140,14 +158,30 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 chrome.tabs.onRemoved.addListener((tabId) => newTabRedirectGuard.cancel(tabId));
 chrome.tabs.onRemoved.addListener((tabId) => {
   void blockedNavigations.forget(tabId).catch(ignoreBackgroundError);
+  void oneTimeAccess.end(tabId).catch(ignoreBackgroundError);
 });
 
 chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   if (details.frameId !== 0 || !details.url || isBlockedPageNavigation(details.url, blockedPageUrl())) return;
-  void rememberIfBlocked(details.tabId, details.url).catch(ignoreBackgroundError);
+  if (!oneTimeAccess.observe(details.tabId, details.url)) {
+    void rememberIfBlocked(details.tabId, details.url, details.timeStamp).catch(ignoreBackgroundError);
+  }
 });
 
+// onSendHeaders is observed after DNR has made its request decision.
+chrome.webRequest?.onSendHeaders?.addListener(details=>{
+  if(details.tabId>=0&&details.type==="main_frame")void oneTimeAccess.sent(details.tabId,details.url).catch(ignoreBackgroundError);
+},{urls:["<all_urls>"],types:["main_frame"]});
+chrome.webNavigation.onCommitted?.addListener(details=>{
+  if(details.frameId===0&&!isBlockedPageNavigation(details.url,blockedPageUrl()))void oneTimeAccess.end(details.tabId).catch(ignoreBackgroundError);
+});
+chrome.webNavigation.onErrorOccurred?.addListener(details=>{
+  if(details.frameId===0)void oneTimeAccess.end(details.tabId).catch(ignoreBackgroundError);
+});
 chrome.alarms.onAlarm.addListener((alarm) => {
+  if(oneTimeAccess.alarm(alarm.name))return;
+  if(alarm.name==="blocker-history-retention"){void pruneHistory().catch(ignoreBackgroundError);return;}
+  if (alarm.name === SCHEDULE_ALARM) { void reconcileSchedules().catch(ignoreBackgroundError); return; }
   const parsed = parseClockAlarmName(alarm.name);
   if (!parsed) return;
   void runRuntimeJob(() => finishClockAlarm(parsed.instanceId, parsed.token)).catch(ignoreBackgroundError);
@@ -178,6 +212,34 @@ async function handle(message: Message, sender: chrome.runtime.MessageSender): P
     throw new Error("Blocked page mutation requires an active top-level document for the requested site");
   }
   switch (message.type) {
+    case "blocked-history-summary":
+    case "reconcile-blocked-schedule": {
+      if(!await isCurrentBlockedPageSender(sender,blockedPageUrl(),message.host,
+        id=>chrome.tabs.get(id),id=>chrome.webNavigation.getFrame({tabId:id,frameId:0})))throw new Error("Blocked document changed");
+      if(message.type==="reconcile-blocked-schedule"){await reconcileScheduledRules();return {};}
+      if(sender.tab?.incognito||chrome.extension?.inIncognitoContext)return {};
+      await statsJob.catch(ignoreBackgroundError);
+      if(!await isCurrentBlockedPageSender(sender,blockedPageUrl(),message.host,id=>chrome.tabs.get(id),id=>chrome.webNavigation.getFrame({tabId:id,frameId:0})))return {};
+      const raw=await withStorageLock("data-write",()=>chrome.storage.local.get([HISTORY_KEY,HISTORY_PAGE_STATS_KEY]));
+      return raw[HISTORY_PAGE_STATS_KEY]===true?{historySummary:historySummary(normalizeHistory(raw[HISTORY_KEY]),message.host)}:{};
+    }
+    case "set-blocker-page-stats": {
+      if(sender.tab?.incognito||chrome.extension?.inIncognitoContext)throw new Error("History is unavailable in incognito");
+      if(!sender.url||!isBlockedPageNavigation(sender.url,chrome.runtime.getURL("options.html"))||sender.frameId!==0)throw new Error("Options page required");
+      await withStorageLock("data-write",()=>chrome.storage.local.set({[HISTORY_PAGE_STATS_KEY]:message.enabled}));break;
+    }
+    case "begin-one-time-access": return {accessToken:await oneTimeAccess.begin(sender,message.host,message.reason)};
+    case "finish-one-time-access": await oneTimeAccess.finish(sender,message.host,message.token); break;
+    case "cancel-one-time-access": await oneTimeAccess.cancel(sender,message.host,message.token); break;
+    case "set-site-schedule": {
+      if (!sender.url || !isBlockedPageNavigation(sender.url,chrome.runtime.getURL("options.html")) || sender.frameId !== 0) throw new Error("Options page required");
+      await setSiteSchedule(message.host, message.schedule, message.expected); break;
+    }
+    case "clear-blocker-history": {
+      if(sender.tab?.incognito||chrome.extension?.inIncognitoContext)throw new Error("History is unavailable in incognito");
+      if (!sender.url || !isBlockedPageNavigation(sender.url,chrome.runtime.getURL("options.html")) || sender.frameId !== 0) throw new Error("Options page required");
+      await withStorageLock("data-write",()=>chrome.storage.local.set({[HISTORY_KEY]:normalizeHistory(null)})); break;
+    }
     case "block": await blockHost(message.host, message.popupTargetHost); break;
     case "unblock": {
       const fromBlockedPage = !!sender.url && isBlockedPageNavigation(sender.url, blockedPageUrl());
@@ -480,17 +542,22 @@ function isBrowserNewTabUrl(url: string): boolean {
   }
 }
 
-async function rememberIfBlocked(tabId: number, url: string): Promise<void> {
+async function rememberIfBlocked(tabId: number, url: string, timestamp?: number): Promise<void> {
   let matched: string | null = null;
+  let staleRule=false;
   try {
     await blockedNavigations.observe(tabId, url, async (destination) => {
-      matched = await rememberBlockedNavigation(destination);
+      matched = await rememberBlockedNavigation(destination,()=>{staleRule=true;});
       return matched;
     });
   } finally {
     // Preserve statistics independently if session storage failed after
     // matching/remembering the host in the existing local transaction.
-    if (matched) await runStatsJob(() => recordBlockedNavigation(matched!));
+    if (matched && !staleRule) {
+      const at=typeof timestamp==="number"&&Number.isFinite(timestamp)?Math.floor(timestamp):Date.now();
+      const id="nav:"+tabId+":"+(timestamp??crypto.randomUUID());
+      await runStatsJob(()=>recordBlockedNavigation(matched!,id,at));
+    }
   }
 }
 
@@ -510,3 +577,47 @@ async function migrateAndSyncRules(): Promise<void> {
     },
   ], "Start Tab startup reconciliation was incomplete");
 }
+
+let scheduleJob:Promise<void>=Promise.resolve();
+function reconcileSchedules():Promise<void>{
+  const next=scheduleJob.catch(ignoreBackgroundError).then(reconcileSchedulesOnce);
+  scheduleJob=next;return next;
+}
+async function reconcileSchedulesOnce(): Promise<void> {
+  const stored=await chrome.storage.local.get(SCHEDULE_KEY);
+  if (!stored[SCHEDULE_KEY] || !Object.keys(stored[SCHEDULE_KEY]).length) {
+    if(await chrome.alarms.get(SCHEDULE_ALARM))await chrome.alarms.clear(SCHEDULE_ALARM); return;
+  }
+  try { await reconcileScheduledRules(); }
+  finally {
+    // Re-arm even if a transient DNR failure prevented this reconciliation.
+    const now=Date.now();
+    const schedules=normalizeSchedules(stored[SCHEDULE_KEY],Object.keys(stored[SCHEDULE_KEY]));
+    const expiries=Object.values(schedules).map(s=>s.until).filter((t):t is number=>typeof t==="number"&&t>now);
+    await chrome.alarms.create(SCHEDULE_ALARM,{when:Math.min(Math.floor(now/60000)*60000+60000,...expiries)});
+  }
+}
+chrome.storage.onChanged?.addListener((changes,area)=>{
+  if(area==="local" && Object.hasOwn(changes,SCHEDULE_KEY)) void reconcileSchedules().catch(ignoreBackgroundError);
+});
+void reconcileSchedules().catch(ignoreBackgroundError);
+// Alarms may be delayed during sleep. Focus changes give a resumed browser
+// another chance to restore the current schedule without changing settings.
+chrome.windows?.onFocusChanged?.addListener(()=>void reconcileSchedules().catch(ignoreBackgroundError));
+
+async function pruneHistory():Promise<void>{
+  if(chrome.extension?.inIncognitoContext)return;
+  await withStorageLock("data-write",async()=>{
+    const snapshot=await chrome.storage.local.get([HISTORY_KEY,NAVIGATION_DEDUPE_KEY]);
+    const raw=snapshot[HISTORY_KEY],next=normalizeHistory(raw);
+    if(JSON.stringify(raw)!==JSON.stringify(next))await chrome.storage.local.set({[HISTORY_KEY]:next});
+    if(Object.hasOwn(snapshot,NAVIGATION_DEDUPE_KEY)){
+      const dedupe=navigationDedupe(snapshot[NAVIGATION_DEDUPE_KEY]);
+      if(Object.keys(dedupe).length)await chrome.storage.local.set({[NAVIGATION_DEDUPE_KEY]:dedupe});
+      else await chrome.storage.local.remove(NAVIGATION_DEDUPE_KEY);
+    }
+  });
+  await chrome.alarms.create("blocker-history-retention",{periodInMinutes:1440});
+}
+chrome.runtime.onInstalled.addListener(()=>void pruneHistory().catch(ignoreBackgroundError));
+chrome.runtime.onStartup.addListener(()=>void pruneHistory().catch(ignoreBackgroundError));

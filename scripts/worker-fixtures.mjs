@@ -738,7 +738,8 @@ try {
   await assert.rejects(rt.deleteInstanceRuntime(block.id, 0, runtime.updatedAt), /changed or was removed/);
   await rt.resetStartPageRuntimeState();
   assert.equal((await rt.getStartPageRuntimeState()).notes[block.id] ?? "", "");
-  assert.equal(control.alarms.size, 0);
+  assert.equal((await rt.readClockAlarmSnapshot()).length, 0);
+  assert.ok(control.alarms.has("blocker-history-retention"),"Clock reset must preserve blocker history retention");
   // Durable mutation rollback and a stale guard must never change persisted
   // blocklist rules or navigation data.
   const bl=await import("../src/lib/blocklist.js");

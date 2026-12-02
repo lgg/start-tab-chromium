@@ -1,3 +1,4 @@
+import { appendHistory, normalizeHistory, navigationDedupe, HISTORY_KEY, NAVIGATION_DEDUPE_KEY, type BlockerEvent } from "./blocker-history.js";
 import { commitStorageMutationWithRevision } from "./data-revision.js";
 import { createDictionary, ownValue } from "./dictionary.js";
 import { sendMessage } from "./messages.js";
@@ -242,10 +243,17 @@ export async function resetFocusStats(): Promise<void> {
   if (typeof document !== "undefined") { await sendMessage({ type: "reset-stats" }); return; }
   await withStorageLock("data-write", async () => { await writeStatsInTransaction(emptyStats()); });
 }
-export async function recordBlockedNavigation(host: string): Promise<void> {
+export async function recordBlockedNavigation(host: string, navigationId?: string, occurredAt?: number): Promise<void> {
   await withStorageLock("data-write", async () => {
     const settings = await readStartPageSettingsSnapshot();
-    const now = Date.now();
+    const clockNow = Date.now();
+    const now=typeof occurredAt==="number"&&Number.isSafeInteger(occurredAt)&&occurredAt>=0&&occurredAt<=clockNow?occurredAt:clockNow;
+    const historyEnabled=!!navigationId&&!chrome.extension?.inIncognitoContext;
+    const local:Record<string,unknown>=historyEnabled?await chrome.storage.local.get([HISTORY_KEY,NAVIGATION_DEDUPE_KEY]):{};
+    const historyRaw=local[HISTORY_KEY];
+    const history=historyEnabled?normalizeHistory(historyRaw,clockNow):undefined;
+    const seen=navigationDedupe(local[NAVIGATION_DEDUPE_KEY],clockNow);
+    if(navigationId&&(Object.hasOwn(seen,navigationId)||history?.events.some(e=>e.id===navigationId+":attempted")))return;
     const dedupeMs = Math.max(1, settings.focusStats.avoidedVisitDedupeSeconds) * 1000;
     const stats = await readStats(true);
     const day = ensureDay(stats, now);
@@ -263,7 +271,14 @@ export async function recordBlockedNavigation(host: string): Promise<void> {
       domain.estimatedMinutesSaved = addStat(domain.estimatedMinutesSaved, minutes);
       domain.lastAvoidedAt = now;
     }
-    await writeStatsInTransaction(stats);
+    if(historyEnabled){
+      const events:BlockerEvent[]=[{id:navigationId+":attempted",at:now,site:host,type:"attempted",source:"navigation"}];
+      if(isAvoidedVisit)events.push({id:navigationId+":avoided",at:now,site:host,type:"avoided",source:"navigation"});
+      seen[navigationId!]=clockNow;
+      await commitStorageMutationWithRevision([FOCUS_STATS_KEY,HISTORY_KEY,NAVIGATION_DEDUPE_KEY],()=>chrome.storage.local.set({
+        [FOCUS_STATS_KEY]:stats,[HISTORY_KEY]:appendHistory(historyRaw,events,clockNow),[NAVIGATION_DEDUPE_KEY]:navigationDedupe(seen,clockNow),
+      }));
+    }else await writeStatsInTransaction(stats);
   });
 }
 export async function recordUnblockAfterCountdown(host: string): Promise<void> {

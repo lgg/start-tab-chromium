@@ -483,3 +483,11 @@ body {
     flex: 1 1 auto;
   }
 }
+
+.blocker-schedule { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.blocker-editor, .blocker-history { display: grid; gap: .65rem; width: 100%; min-width: 0; }
+.blocker-editor label,.blocker-history label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.blocker-editor fieldset { display:flex; flex-wrap:wrap; gap:.5rem; border:1px solid currentColor; border-radius:.5rem; }
+.blocker-history li { overflow-wrap:anywhere; margin-block:.35rem; }
+.blocker-history dl { max-height:16rem; overflow:auto; }
+.blocker-history dt { font-weight:600; }

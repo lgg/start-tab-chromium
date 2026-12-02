@@ -110,7 +110,7 @@ assert.match(newtab, /function handleBeforeUnload[\s\S]*!hasPendingTaskDrafts\(\
 const blockedPage92 = read("src/blocked/blocked.ts");
 const navigation92 = read("src/lib/blocked-navigation.ts");
 assert.match(worker, /new BlockedNavigationRegistry\(\(\) => chrome\.storage\.session\)/);
-assert.match(worker, /rememberIfBlocked\(details\.tabId, details\.url\)/);
+assert.match(worker, /rememberIfBlocked\(details\.tabId, details\.url, details\.timeStamp\)/);
 assert.match(worker, /readBlockedDestinationForSender\(\s*sender, blockedPageUrl\(\), message\.host,[\s\S]*\(id, host\) => blockedNavigations\.lookup\(id, host\)/);
 assert.match(read("src/lib/blocked-navigation.ts"), /!matchesBlockedPageHost\(sender\.url, page, host\)/);
 assert.match(worker, /blockedNavigations\.forget\(tabId\)/);

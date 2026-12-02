@@ -1,7 +1,10 @@
+import { type SiteSchedules } from "../lib/blocker-schedule.js";
+import { normalizeHistory, type BlockerHistory } from "../lib/blocker-history.js";
+import { scheduleControl, historyView } from "./blocker-tools.js";
 import {
   blockHost,
   clearAll,
-  getBlockedSites,
+  getBlockerViewSnapshot,
   unblockHost,
 } from "../lib/blocklist.js";
 import {
@@ -187,6 +190,15 @@ let settings: StartPageSettings;
 let runtime: StartPageRuntimeState;
 let localePreference: LocalePreference;
 let blockedSites: string[];
+let schedules: SiteSchedules;
+let blockerHistory: BlockerHistory;
+let showBlockerPageStats=false;
+let blockerPrivateContext=false;
+function refreshBlockerTools():void {
+  const preserve=Boolean(generalDraft?.state.isDirty(generalDraft.signature()));
+  if(document.querySelector(".blocker-editor")&&!window.confirm(i18n.t("discardChangesConfirm")))return;
+  void reloadState(preserve).then(()=>render(preserve)).catch(reportUiError);
+}
 let rendering = false;
 let renderGeneration = 0;
 const actionGuard = new OptionsActionGuard();
@@ -202,7 +214,7 @@ function updateBlockerDraft(value: string): void {
 }
 
 window.addEventListener("beforeunload", (event) => {
-  if (!blockerDraft.trim() && !generalDraft?.state.isDirty(generalDraft.signature())) return;
+  if (!blockerDraft.trim() && !generalDraft?.state.isDirty(generalDraft.signature()) && !document.querySelector(".blocker-editor")) return;
   event.preventDefault();
   event.returnValue = "";
 });
@@ -240,6 +252,7 @@ async function runAction<T>(
   savingGeneral = false,
 ): Promise<boolean> {
   if (actionGuard.pending) return false;
+  if(document.querySelector(".blocker-editor")&&!window.confirm(i18n.t("discardChangesConfirm")))return false;
   if (!actionGuard.needsRefresh && !savingGeneral && generalDraft && !generalDraft.state.mayReplace(
     generalDraft.signature(), () => window.confirm(i18n.t("discardChangesConfirm")),
   )) return false;
@@ -736,7 +749,7 @@ function renderBlocker(): HTMLElement {
     const row = element("div", "site-row");
     const remove = button(i18n.t("unblock"), "button button--secondary");
     remove.addEventListener("click", () => void runAction(async () => { await unblockHost(site); }, i18n.t("siteUnblocked")));
-    row.append(element("span", "site-row__host", site), remove);
+    row.append(element("span", "site-row__host", site), scheduleControl(site,schedules[site],i18n,refreshBlockerTools), remove);
     list.append(row);
   }
   const clear = button(i18n.t("clearBlocklist"), "button button--danger");
@@ -746,7 +759,9 @@ function renderBlocker(): HTMLElement {
     if (!window.confirm(i18n.t("clearBlocklistConfirm"))) return;
     void runAction(() => clearAll(expectedSites), i18n.t("blocklistCleared"));
   });
-  item.body.append(form, list, actionRow(clear));
+  item.body.append(form,list,actionRow(clear));
+  if(!blockerPrivateContext)item.body.append(historyView(blockerHistory,i18n,refreshBlockerTools,showBlockerPageStats));
+  else item.body.append(element("p","empty-state",i18n.t("historyUnavailablePrivate")));
   return item.root;
 }
 
@@ -804,7 +819,7 @@ async function renderStatistics(): Promise<HTMLElement> {
 
 async function reloadState(preserveGeneral = false): Promise<void> {
   const { settings: nextSettings, runtime: nextRuntime, localePreference: nextLocale } = await getStartPageViewSnapshot();
-  const nextSites = await getBlockedSites();
+  const blockerData=await getBlockerViewSnapshot();
   // Preserve the language of a retained dirty form until it is saved or
   // discarded. The stored preference is still updated for subsequent CAS.
   const nextI18n = !i18n || (!preserveGeneral && i18n.preference !== nextLocale)
@@ -814,7 +829,11 @@ async function reloadState(preserveGeneral = false): Promise<void> {
   settings = nextSettings;
   runtime = nextRuntime;
   localePreference = nextLocale;
-  blockedSites = nextSites;
+  blockedSites = blockerData.sites;
+  schedules=blockerData.schedules;
+  blockerHistory=normalizeHistory(blockerData.history);
+  showBlockerPageStats=blockerData.showPageStats;
+  blockerPrivateContext=blockerData.privateContext;
   i18n = nextI18n;
 }
 

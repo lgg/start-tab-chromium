@@ -13,6 +13,12 @@ const unblockEl = document.getElementById("unblock") as HTMLButtonElement;
 const cancelEl = document.getElementById("cancel") as HTMLButtonElement;
 const errorEl = document.getElementById("unblockError") as HTMLParagraphElement;
 
+const accessButton=document.getElementById("accessOnce") as HTMLButtonElement|null;
+const reasonInput=document.getElementById("accessReason") as HTMLTextAreaElement|null;
+const reasonLabel=document.getElementById("accessReasonLabel");
+const reasonText=document.getElementById("accessReasonText");
+let accessToken:string|undefined;
+let startingAccess=false;
 const host = readBlockedHost();
 let interval: number | undefined;
 let countdownActive = false;
@@ -47,7 +53,7 @@ function clearCountdownTimer(): void {
 }
 
 function startCountdown(): void {
-  if (!pageActive || !host || countdownActive) return;
+  if (!pageActive || !host || countdownActive || startingAccess && !accessToken) return;
   countdownActive = true;
   errorEl.hidden = true;
   errorEl.textContent = "";
@@ -61,7 +67,7 @@ function startCountdown(): void {
   const tick = (): void => {
     if (!pageActive || !countdownActive || generation !== countdownGeneration) return;
     const remaining = remainingCountdownSeconds(deadline, performance.now());
-    countdownTextEl.textContent = i18n.t("unblockingCountdown", {
+    countdownTextEl.textContent = i18n.t(accessToken?"accessCountdown":"unblockingCountdown", {
       host,
       remaining,
       unit: i18n.t(countdownSecondUnitKey(i18n.locale, remaining)),
@@ -69,7 +75,7 @@ function startCountdown(): void {
     if (remaining <= 0) {
       clearCountdownTimer();
       cancelEl.disabled = true;
-      void finishUnblock().catch(showUnblockFailed);
+      void (accessToken?finishAccess():finishUnblock()).catch(showUnblockFailed);
       return;
     }
   };
@@ -80,6 +86,7 @@ function startCountdown(): void {
 
 function cancelCountdown(): void {
   if (!pageActive || cancelEl.disabled) return;
+  cancelAccessTicket();
   clearCountdownTimer();
   countdownActive = false;
   unblockEl.disabled = false;
@@ -89,9 +96,11 @@ function cancelCountdown(): void {
 }
 
 function showUnblockFailed(): void {
+  const wasAccess=!!accessToken||startingAccess;
+  cancelAccessTicket();
   if (!pageActive) return;
   clearCountdownTimer();
-  errorEl.textContent = i18n.t("failedToUnblock");
+  errorEl.textContent = i18n.t(wasAccess?"accessFailed":"failedToUnblock");
   errorEl.hidden = false;
   countdownActive = false;
   unblockEl.disabled = false;
@@ -140,6 +149,10 @@ async function finishUnblock(): Promise<void> {
   const redirectUrl = await redirectUrlAfterUnblock();
   if (!pageActive) return;
   const result = await requestUnblock();
+  if(result==="unchanged"&&pageActive){
+    const stored=await chrome.storage.local.get("blockerSchedules");
+    if(stored.blockerSchedules)await sendMessage({type:"reconcile-blocked-schedule",host});
+  }
   if (!pageActive) return;
   if (result === "failed") {
     showUnblockFailed();
@@ -148,6 +161,28 @@ async function finishUnblock(): Promise<void> {
   if (pageActive) location.replace(redirectUrl);
 }
 
+function cancelAccessTicket():void {
+  const token=accessToken;accessToken=undefined;
+  if(token)void sendMessage({type:"cancel-one-time-access",host,token}).catch(()=>undefined);
+}
+async function beginAccess():Promise<void> {
+  if(!reasonInput||!accessButton||!pageActive||countdownActive||startingAccess)return;
+  if(!reasonInput.value.trim()){reasonInput.focus();errorEl.textContent=i18n.t("accessReasonRequired");errorEl.hidden=false;return;}
+  startingAccess=true;accessButton.disabled=unblockEl.disabled=true;
+  try{
+    const ack=await sendMessage({type:"begin-one-time-access",host,reason:reasonInput.value});
+    if(!ack.accessToken)throw new Error("Missing ticket");
+    accessToken=ack.accessToken;
+    if(!pageActive){cancelAccessTicket();return;}
+    startCountdown();
+  }catch{showUnblockFailed();}
+  finally{startingAccess=false;accessButton.disabled=false;if(!countdownActive)unblockEl.disabled=false;}
+}
+async function finishAccess():Promise<void> {
+  const token=accessToken;if(!token||!pageActive)return;
+  await sendMessage({type:"finish-one-time-access",host,token});
+  accessToken=undefined;
+}
 async function init(): Promise<void> {
   // DNR redirects only main-frame navigations. The web-accessible page
   // can also be framed by arbitrary sites; never arm actions in that case.
@@ -166,6 +201,10 @@ async function init(): Promise<void> {
   const active = host ? await blockedHostIsActive() : false;
   if (!pageActive) return;
   if (host && !active) {
+    // A missed schedule alarm may have left a stale redirect rule. Repair
+    // it before returning to the site instead of bouncing in a loop.
+    const scheduleStored=await chrome.storage.local.get("blockerSchedules");
+    if(scheduleStored.blockerSchedules)await sendMessage({type:"reconcile-blocked-schedule",host});
     const redirectUrl = await redirectUrlAfterUnblock();
     if (pageActive) location.replace(redirectUrl);
     return;
@@ -174,6 +213,18 @@ async function init(): Promise<void> {
   unblockEl.addEventListener("click", startCountdown);
   cancelEl.addEventListener("click", cancelCountdown);
   renderMessage();
+  const summaryEl=document.getElementById("blockedHistorySummary");
+  if(summaryEl&&host)void chrome.storage.local.get("blockerShowPageStats").then(async stored=>{
+    if(stored.blockerShowPageStats!==true||!pageActive)return;
+    const {historySummary:s}=await sendMessage({type:"blocked-history-summary",host});
+    if(!pageActive||!s)return;
+    summaryEl.textContent=i18n.t("blockedHistorySummary",{attempted:s.attempted,avoided:s.avoided,access:s.access})+" · "+new Date(s.since).toLocaleString(i18n.locale);
+    summaryEl.hidden=false;
+  }).catch(()=>undefined);
+  if(accessButton&&reasonInput&&reasonLabel&&reasonText&&host&&!chrome.extension?.inIncognitoContext){
+    reasonText.textContent=i18n.t("accessReason");reasonLabel.hidden=false;accessButton.hidden=false;accessButton.disabled=false;
+    accessButton.textContent=i18n.t("accessOnce");accessButton.addEventListener("click",()=>void beginAccess());
+  }
 }
 
 // Register before initialization: a blocked page may enter BFCache while
@@ -183,6 +234,7 @@ window.addEventListener("pageshow", (event) => {
 });
 window.addEventListener("pagehide", () => {
   pageActive = false;
+  cancelAccessTicket();
   countdownActive = false;
   clearCountdownTimer();
 });
