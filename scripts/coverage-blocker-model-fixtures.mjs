@@ -1,0 +1,165 @@
+import assert from "node:assert/strict";
+import {installChrome,until,delay} from "./ui-fixture-dom.mjs";
+import * as bl from "../src/lib/blocklist.js";
+import * as backup from "../src/lib/backup.js";
+import {getFocusStats,recordBlockedNavigation} from "../src/lib/focus-stats.js";
+import {SCHEDULE_KEY,parseSchedule,normalizeSchedules,scheduleActive,nextScheduleTransition} from "../src/lib/blocker-schedule.js";
+import {HISTORY_KEY,HISTORY_PAGE_STATS_KEY} from "../src/lib/blocker-history.js";
+import {OneTimeAccess,accessDestination} from "../src/lib/one-time-access.js";
+import {isMessage} from "../src/lib/messages.js";
+const control=installChrome({blockedSites:["example.com","sub.example.com"]});
+const local=chrome.storage.local,dnr=chrome.declarativeNetRequest;
+const expired={version:1,intervals:[],exceptions:[],until:Date.now()-1};
+const scheduled={version:1,intervals:[],exceptions:[],until:Date.now()+86400000};
+await bl.syncRules();
+// Simulate storage changing while the worker is asleep: the installed child
+// rule still wins, but the history must not record a false avoided visit.
+await local.set({[SCHEDULE_KEY]:{"sub.example.com":expired}});
+const stale=[];
+assert.equal(await bl.rememberBlockedNavigation("https://sub.example.com/path",site=>stale.push(site)),"sub.example.com");
+assert.deepEqual(stale,["sub.example.com"]);
+assert.equal(await bl.getLastBlockedUrl("sub.example.com"),null);
+await bl.reconcileScheduledRules();
+assert.equal(await bl.rememberBlockedNavigation("https://sub.example.com/path",site=>stale.push(site)),"example.com");
+assert.deepEqual(stale,["sub.example.com"]);
+await local.set({[SCHEDULE_KEY]:{"sub.example.com":scheduled}});
+assert.equal(await bl.rememberBlockedNavigation("https://sub.example.com/path",site=>stale.push(site)),"example.com");
+assert.deepEqual(stale,["sub.example.com","example.com"]);
+await bl.reconcileScheduledRules();
+await local.set({[SCHEDULE_KEY]:{"sub.example.com":expired}});
+await bl.reconcileScheduledRules();
+const before=await local.get(null), beforeRules=await dnr.getDynamicRules();
+const update=dnr.updateDynamicRules;
+let fail=true;
+dnr.updateDynamicRules=async x=>{if(fail){fail=false;throw Error("schedule DNR write denied")}return update(x)};
+try{
+  await assert.rejects(bl.setSiteSchedule("sub.example.com",scheduled,expired),/schedule DNR write denied/);
+  assert.deepEqual(await local.get(null),before);
+  assert.deepEqual(await dnr.getDynamicRules(),beforeRules);
+}finally{dnr.updateDynamicRules=update}
+await bl.setSiteSchedule("sub.example.com",expired,expired);
+await assert.rejects(bl.setSiteSchedule("missing.example",scheduled,null),/no longer exists/);
+await bl.setSiteSchedule("sub.example.com",null,expired);
+await local.remove(SCHEDULE_KEY);
+const absent=await local.get(null);
+fail=true;
+dnr.updateDynamicRules=async x=>{if(fail){fail=false;throw Error("new schedule rejected")}return update(x)};
+try{
+  await assert.rejects(bl.setSiteSchedule("sub.example.com",expired,null),/new schedule rejected/);
+  assert.deepEqual(await local.get(null),absent);
+}finally{dnr.updateDynamicRules=update}
+assert.equal(await bl.configuredBlockedSiteForUrl("chrome://settings"),null);
+// Preserve local-only history and avoid collecting private browsing reasons.
+await recordBlockedNavigation("example.com","normal-navigation",Date.now());
+const history=structuredClone(control.state[HISTORY_KEY]);
+const stats=await getFocusStats();
+chrome.extension={inIncognitoContext:true};
+await recordBlockedNavigation("example.com","private-navigation",Date.now());
+assert.deepEqual(control.state[HISTORY_KEY],history);
+assert.equal((await getFocusStats()).totals.blockHits,stats.totals.blockHits+1);
+const privateSnapshot=await bl.getBlockerViewSnapshot();
+assert.equal(privateSnapshot.privateContext,true);
+assert.equal(privateSnapshot.history,undefined);
+assert.equal(privateSnapshot.showPageStats,false);
+await bl.blockHost("private.example");
+assert.deepEqual(control.state[HISTORY_KEY],history);
+await bl.unblockHost("private.example");
+delete chrome.extension;
+const exported=await backup.exportBackup();
+const corrupt=structuredClone(exported);
+corrupt.storage.focusStats.version=0;
+assert.throws(()=>backup.migrateBackup(corrupt),/focusStats\.version/);
+const missing=structuredClone(exported);
+missing.schema.storageKeys.push(SCHEDULE_KEY);
+assert.throws(()=>backup.migrateBackup(missing),/blockerSchedules/);
+assert.throws(()=>normalizeSchedules({"unconfigured.example":scheduled},["example.com"],true),/unconfigured/);
+assert.throws(()=>normalizeSchedules([],["example.com"],true),/collection/);
+assert.throws(()=>parseSchedule({...scheduled,from:"invalid"}),/start date/);
+assert.throws(()=>parseSchedule({...scheduled,through:"invalid"}),/end date/);
+assert.throws(()=>parseSchedule({...scheduled,exceptions:[20261201]}),/schedule/);
+assert.equal(scheduleActive(scheduled,new Date(NaN)),true);
+assert.equal(nextScheduleTransition(expired,new Date()),undefined);
+assert.equal(nextScheduleTransition(scheduled,new Date(NaN)),undefined);
+assert.equal(isMessage({type:"set-site-schedule",host:"example.com",schedule:scheduled,expected:expired}),true);
+assert.equal(isMessage({type:"set-site-schedule",host:"example.com",schedule:null,expected:5}),false);
+// Exercise retry and recovery via the actual grant controller, not its internals.
+const sender={frameId:0,tab:{id:5},documentId:"doc",url:"https://extension.example/blocked.html?site=example.com"};
+const original="https://example.com/a?x=1";
+let current=true,destination=original,active="example.com",record=async()=>{};
+const access=new OneTimeAccess(async()=>current,async()=>destination,(...args)=>record(...args),async()=>active);
+const perf=Object.getOwnPropertyDescriptor(globalThis,"performance");let tick=100;
+Object.defineProperty(globalThis,"performance",{configurable:true,value:{now:()=>tick}});
+const sessionUpdate=dnr.updateSessionRules,tabUpdate=chrome.tabs.update,regexSupport=dnr.isRegexSupported;
+const ruleCount=async()=> (await dnr.getSessionRules()).length;
+const grant=async(controller=access)=>{const token=await controller.begin(sender,"example.com","work");tick+=10000;await controller.finish(sender,"example.com",token);return token;};
+const nextTicket=async()=>{const token=await access.begin(sender,"example.com","work");tick+=10000;return token;};
+try{
+  assert.throws(()=>accessDestination("https://example.com/"+"x".repeat(1801),"example.com"),/Invalid/);
+  await access.recover();
+  current=false;await assert.rejects(access.begin(sender,"example.com","work"),/changed/);current=true;
+  destination=null;await assert.rejects(access.begin(sender,"example.com","work"),/unavailable/);destination=original;
+  let token=await nextTicket();destination=original+"2";
+  await assert.rejects(access.finish(sender,"example.com",token),/Original navigation changed/);destination=original;
+  token=await nextTicket();active=null;
+  await assert.rejects(access.finish(sender,"example.com",token),/Blocking state changed/);active="example.com";
+  token=await nextTicket();dnr.isRegexSupported=async()=>({isSupported:false});
+  await assert.rejects(access.finish(sender,"example.com",token),/cannot be scoped/);dnr.isRegexSupported=regexSupport;
+  token=await nextTicket();tick+=120000;
+  await assert.rejects(access.finish(sender,"example.com",token),/expired/);
+  token=await nextTicket();
+  chrome.tabs.update=async()=>{throw Error("tab navigation rejected")};
+  await assert.rejects(access.finish(sender,"example.com",token),/tab navigation rejected/);
+  assert.equal(await ruleCount(),0);chrome.tabs.update=tabUpdate;
+  token=await nextTicket();record=async()=>{current=false};
+  await assert.rejects(access.finish(sender,"example.com",token),/document changed/);
+  assert.equal(await ruleCount(),0);current=true;record=async()=>{};
+  await grant();
+  await assert.rejects(access.begin(sender,"example.com","work"),/already active/);
+  await access.sent(5,"https://other.example/");
+  assert.equal(await ruleCount(),1);
+  await access.sent(5,"not a URL");
+  assert.equal(await ruleCount(),1);
+  // A failed immediate remove keeps the cleanup alarm armed.
+  dnr.updateSessionRules=async()=>{throw Error("session cleanup unavailable")};
+  await access.sent(5,original);
+  assert.equal(await ruleCount(),1);
+  await assert.rejects(access.end(5),/session cleanup unavailable/);
+  assert.ok(control.alarms.has("blocker-access-expiry:5"));
+  dnr.updateSessionRules=sessionUpdate;
+  assert.equal(access.alarm("blocker-access-expiry:5"),true);
+  await until(()=>!control.alarms.has("blocker-access-expiry:5"),"grant alarm revokes");
+  assert.equal(await ruleCount(),0);
+  await grant();
+  assert.equal(access.observe(5,"invalid navigation"),false);
+  await access.end(5);assert.equal(await ruleCount(),0);
+  await grant();
+  // Simulate a fresh service-worker controller receiving an expiry alarm.
+  const restarted=new OneTimeAccess(async()=>true,async()=>original,async()=>{},async()=>"example.com");
+  const create=chrome.alarms.create;
+  let rearmed=0;
+  chrome.alarms.create=async(...args)=>{rearmed++;return create(...args)};
+  dnr.updateSessionRules=async()=>{throw Error("orphan cleanup unavailable")};
+  try{
+    assert.equal(restarted.alarm("unrelated"),false);
+    assert.equal(restarted.alarm("blocker-access-expiry:bad"),true);
+    assert.equal(restarted.alarm("blocker-access-expiry:5"),true);
+    await until(()=>rearmed===1,"orphan cleanup retry");
+    assert.equal(await ruleCount(),1);
+    dnr.updateSessionRules=sessionUpdate;
+    restarted.alarm("blocker-access-expiry:5");
+    await delay(30);
+    assert.equal(await ruleCount(),0);
+  }finally{chrome.alarms.create=create;dnr.updateSessionRules=sessionUpdate;await access.end(5)}
+  // Both concurrent cleanup requests share one in-flight removal.
+  await grant();
+  let resolveRemove,removes=0;
+  dnr.updateSessionRules=async x=>{removes++;await new Promise(resolve=>resolveRemove=resolve);return sessionUpdate(x)};
+  const first=access.sent(5,original);
+  await until(()=>resolveRemove);
+  const second=access.sent(5,original);
+  resolveRemove();await Promise.all([first,second]);
+  assert.equal(removes,1);dnr.updateSessionRules=sessionUpdate;
+  await access.end(5);
+  assert.equal(await ruleCount(),0);
+}finally{Object.defineProperty(globalThis,"performance",perf);dnr.updateSessionRules=sessionUpdate;dnr.isRegexSupported=regexSupport;chrome.tabs.update=tabUpdate}
+console.log("Coverage completion: schedule transactions, stale rules, private history and scoped grant failure/recovery.");
