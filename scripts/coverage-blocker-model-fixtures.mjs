@@ -66,6 +66,25 @@ assert.deepEqual(control.state[HISTORY_KEY],history);
 await bl.unblockHost("private.example");
 delete chrome.extension;
 const exported=await backup.exportBackup();
+// Restore in a private worker must not add private history records.
+chrome.extension={inIncognitoContext:true};
+const privateHistory=structuredClone(control.state[HISTORY_KEY]);
+const privateBackup=structuredClone(exported);
+privateBackup.storage.blockedSites=["private-restore.example"];
+privateBackup.storage.lastBlockedUrls={};
+await backup.importBackup(privateBackup);
+assert.deepEqual(control.state.blockedSites,["private-restore.example"]);
+assert.deepEqual(control.state[HISTORY_KEY],privateHistory);
+await backup.importBackup(exported);
+delete chrome.extension;
+// Schedule metadata is pruned when an entry is removed, not silently
+// retained and reapplied if that domain is added again later.
+await bl.setSiteSchedule("sub.example.com",expired,null);
+await bl.unblockHost("sub.example.com");
+assert.equal(Object.hasOwn(control.state[SCHEDULE_KEY]??{},"sub.example.com"),false);
+await bl.blockHost("sub.example.com");
+assert.equal(await bl.blockedSiteForUrl("https://sub.example.com/"),"sub.example.com");
+await local.remove(SCHEDULE_KEY);
 const corrupt=structuredClone(exported);
 corrupt.storage.focusStats.version=0;
 assert.throws(()=>backup.migrateBackup(corrupt),/focusStats\.version/);
@@ -96,6 +115,50 @@ const nextTicket=async()=>{const token=await access.begin(sender,"example.com","
 try{
   assert.throws(()=>accessDestination("https://example.com/"+"x".repeat(1801),"example.com"),/Invalid/);
   await access.recover();
+  // Missing API or private context must fail closed even on first recovery.
+  const getSession=dnr.getSessionRules;
+  const unavailable=new OneTimeAccess(async()=>true,async()=>original,async()=>{},async()=>"example.com");
+  chrome.extension={inIncognitoContext:true};
+  await unavailable.recover();
+  await assert.rejects(unavailable.begin(sender,"example.com","work"),/regular top-level/);
+  assert.equal(unavailable.alarm("blocker-access-expiry:5"),true);
+  delete chrome.extension;
+  delete dnr.getSessionRules;
+  try{
+    await unavailable.recover();
+    await assert.rejects(unavailable.begin(sender,"example.com","work"),/Session rules unavailable/);
+    assert.equal(unavailable.alarm("blocker-access-expiry:5"),true);
+    await delay(20);
+  }finally{dnr.getSessionRules=getSession}
+  await access.sent(999,original);
+  // Reserve the entire ID interval with unrelated rules. No foreign rule
+  // may be removed, and no new allow rule may be installed.
+  const foreign=Array.from({length:10000},(_,i)=>({id:1000000000+i,priority:1,action:{type:"block"},condition:{urlFilter:"||unrelated.example^",resourceTypes:["main_frame"]}}));
+  await sessionUpdate({addRules:foreign});
+  let full=await nextTicket();
+  await assert.rejects(access.finish(sender,"example.com",full),/Session rule capacity reached/);
+  assert.equal(await ruleCount(),foreign.length);
+  assert.deepEqual((await dnr.getSessionRules()).map(r=>r.id),foreign.map(r=>r.id));
+  await sessionUpdate({removeRuleIds:foreign.slice(1).map(r=>r.id)});
+  await grant();
+  assert.ok((await dnr.getSessionRules()).some(r=>r.id===1000000001&&r.action.type==="allow"));
+  await access.end(5);assert.equal(await ruleCount(),1);
+  await sessionUpdate({removeRuleIds:[foreign[0].id]});
+  // A navigation event between installation and the post-installation
+  // validation must invalidate the grant and prevent tabs.update.
+  const previousUpdates=control.calls.filter(c=>c[0]==="update").length;
+  let invalidation;
+  dnr.updateSessionRules=async x=>{
+    await sessionUpdate(x);
+    if(x.addRules?.length)invalidation=access.end(5);
+  };
+  try{
+    const pending=await nextTicket();
+    await assert.rejects(access.finish(sender,"example.com",pending),/Blocking state or document changed/);
+    await invalidation;
+    assert.equal(await ruleCount(),0);
+    assert.equal(control.calls.filter(c=>c[0]==="update").length,previousUpdates);
+  }finally{dnr.updateSessionRules=sessionUpdate}
   current=false;await assert.rejects(access.begin(sender,"example.com","work"),/changed/);current=true;
   destination=null;await assert.rejects(access.begin(sender,"example.com","work"),/unavailable/);destination=original;
   let token=await nextTicket();destination=original+"2";

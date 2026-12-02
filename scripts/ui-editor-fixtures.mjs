@@ -409,6 +409,31 @@ try {
       }
     }
   }
+  // Storage adapters can reject with non-Error values. The user must
+  // retain the draft and be able to retry both kinds of editor.
+  for(const [open,label] of [
+    [persist=>editBlockInstance(createBlockInstance("note"),i18n,persist),"instanceName"],
+    [persist=>editTheme(theme,i18n,persist),"themeName"]
+  ]){
+    let attempts=0;
+    const pending=open(async()=>{if(++attempts===1)throw "transport disconnected"});
+    const dialog=one(document,"dialog[open]");
+    value(field(dialog,label),"Retry preserved draft");
+    submit(one(dialog,"form"));
+    await until(()=>one(dialog,".form-error").textContent==="transport disconnected");
+    assert.equal(field(dialog,label).value,"Retry preserved draft");
+    submit(one(dialog,"form"));
+    assert.ok(await pending);assert.equal(attempts,2);
+  }
+  // CSS lists can contain quoted commas and escaped characters. They are
+  // atomic until the surrounding CSS function/quote ends.
+  {
+    const pending=editTheme(theme,i18n);const d=one(document,"dialog[open]");
+    value(field(d,"backgroundEffect"),"animated-gradient","change");
+    value(field(d,"effectColors"),"rgb(1, 2, 3), #123456, #abcdef");
+    submit(one(d,"form"));
+    assert.deepEqual((await pending).background.config.colors,["rgb(1, 2, 3)","#123456","#abcdef"]);
+  }
   const cancelTheme = editTheme(theme, i18n);
   d = one(document, "dialog[open]");
   assert.equal(await editTheme(theme, i18n), null);
