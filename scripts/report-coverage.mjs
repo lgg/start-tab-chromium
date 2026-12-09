@@ -10,6 +10,22 @@ const temporary = await mkdtemp(path.join(tmpdir(), "start-tab-coverage-"));
 const npmCli = process.env.npm_execpath;
 if (!npmCli) throw new Error("Run via npm run test:coverage");
 try {
+  async function sourceFiles(directory) {
+    const result = [];
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const full = path.join(directory, entry.name);
+      if (entry.isDirectory()) result.push(...await sourceFiles(full));
+      else if (entry.isFile() && /\.(ts|js)$/.test(entry.name) && !entry.name.endsWith(".d.ts")) result.push(path.relative(root, full).replaceAll("\\", "/"));
+    }
+    return result;
+  }
+  const expected = await sourceFiles(path.join(root, "src"));
+  for (const relative of expected) {
+    const source = await readFile(path.join(root, relative), "utf8");
+    if (/(?:c8|v8|istanbul)\s+ignore\b/i.test(source)) {
+      throw new Error("Coverage suppression directive is not allowed in production source: " + relative);
+    }
+  }
   const args = [npmCli, "exec", "--yes", "--package=c8@10.1.3", "--", "c8",
     "--all", "--src", "src", "--extension", ".ts", "--extension", ".js", "--include", "src/**/*.ts", "--include", "src/**/*.js",
     "--exclude-after-remap", "--reporter=text", "--reporter=json-summary", "--reporter=json",
@@ -21,16 +37,6 @@ try {
   const summary = JSON.parse(await readFile(path.join(temporary, "coverage-summary.json"), "utf8"));
   const entries = Object.entries(summary).filter(([name]) => name !== "total");
   const files = entries.map(([name]) => path.relative(root, name).replaceAll("\\", "/"));
-  async function sourceFiles(directory) {
-    const result = [];
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
-      const full = path.join(directory, entry.name);
-      if (entry.isDirectory()) result.push(...await sourceFiles(full));
-      else if (entry.isFile() && /\.(ts|js)$/.test(entry.name) && !entry.name.endsWith(".d.ts")) result.push(path.relative(root, full).replaceAll("\\", "/"));
-    }
-    return result;
-  }
-  const expected = await sourceFiles(path.join(root, "src"));
   const missing = expected.filter(name => !files.includes(name));
   if (missing.length) throw new Error("Coverage report omitted source files: " + missing.join(", "));
   if (files.some(name => !expected.includes(name))) throw new Error("Coverage report contains files outside production source");
@@ -102,7 +108,7 @@ try {
   }
   console.log("COVERAGE_TOTAL " + JSON.stringify({ ...summary.total, sourceFiles: expected.length, zeroLineFiles: entries.filter(([, item]) => item.lines.covered === 0).length }));
   if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, report + "\n\n" + executableReport + "\n", "utf8");
-  // Enforce verified floors without pretending the 90% branch target is met.
+  // Preserve the original raw floors alongside the stricter executable gates.
   const minimum = { lines: 95, statements: 95, functions: 95, branches: 85 };
   const below = Object.entries(minimum).filter(([key, floor]) => summary.total[key].pct < floor);
   if (below.length) throw new Error("Coverage regression: " + below.map(([key, floor]) => key + " " + summary.total[key].pct + "% < " + floor + "%").join("; "));
