@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="icons/icon.128.png" width="88" height="88" alt="Start Tab icon">
+<img src="docs/assets/start-tab-logo.png" width="160" alt="Start Tab logo">
 
 <h1>Start Tab</h1>
 
