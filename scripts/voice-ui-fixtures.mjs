@@ -334,21 +334,25 @@ try{
 
   // Endpoint editor: explicit cancellation, credential replacement and
   // storage failures never turn into implicit authorization.
+  permitted=true;permissionFailure=false;
+  control.state[remote]={endpoint:"https://api.example.test/v1/audio/transcriptions",model:"example",protocol:"openai",apiKey:"previous-test-key"};
   const optionPanel=createDeviceVoiceOptions(i18n,settings.voice);document.body.append(optionPanel);
   const [,remoteEditor]=optionPanel.querySelectorAll("fieldset");
   await until(()=>!button(remoteEditor,"voiceAuthorizeEndpoint").disabled);
+  assert.equal(option(remoteEditor,"voiceEndpoint").value,control.state[remote].endpoint);
+  assert.equal(option(remoteEditor,"voiceModel").value,"example");
   const priorRemote=structuredClone(control.state[remote]);
   window.confirm=()=>false;
-  value(option(remoteEditor,"voiceApiKey"),"new credential");
+  value(option(remoteEditor,"voiceApiKey"),"replacement-test-key");
   button(remoteEditor,"voiceAuthorizeEndpoint").click();
   assert.deepEqual(control.state[remote],priorRemote);
   window.confirm=()=>true;
   button(remoteEditor,"voiceAuthorizeEndpoint").click();
-  await until(()=>control.state[remote]?.apiKey==="new credential");
-  await until(()=>!button(remoteEditor,"voiceAuthorizeEndpoint").disabled);
+  await until(()=>!button(remoteEditor,"voiceAuthorizeEndpoint").disabled,"credential replacement settled");
+  assert.equal(control.state[remote]?.apiKey,"replacement-test-key",remoteEditor.textContent);
   button(remoteEditor,"voiceAuthorizeEndpoint").click();
   await until(()=>!button(remoteEditor,"voiceAuthorizeEndpoint").disabled);
-  assert.equal(control.state[remote].apiKey,"new credential","Blank masked field preserves same-endpoint credential");
+  assert.equal(control.state[remote].apiKey,"replacement-test-key","Blank masked field preserves same-endpoint credential");
   const originalRequest=chrome.permissions.request;
   chrome.permissions.request=async()=>{throw Error("permission transport unavailable");};
   button(remoteEditor,"voiceAuthorizeEndpoint").click();
@@ -358,7 +362,7 @@ try{
   chrome.storage.local.remove=async()=>{throw Error("storage unavailable");};
   button(remoteEditor,"voiceForgetEndpoint").click();
   await until(()=>!button(remoteEditor,"voiceForgetEndpoint").disabled);
-  assert.equal(control.state[remote].apiKey,"new credential");
+  assert.equal(control.state[remote].apiKey,"replacement-test-key");
   chrome.storage.local.remove=originalRemove;
   const optionTest=button(optionPanel,"voiceTest");
   optionTest.click();await until(()=>optionPanel.textContent.includes("voiceState_listening"));
@@ -438,7 +442,8 @@ try{
     const fallbackToNative=mount({engine:"whisper-local",language:"auto",fallback:["native"]});
     mic(fallbackToNative).click();await until(()=>state(fallbackToNative)==="error");
     assert.match(status(fallbackToNative),/voiceFallbackNext/);
-    button(panel(fallbackToNative),"voiceRetry").click();await until(()=>state(fallbackToNative)==="listening");
+    window.confirm=()=>true;
+    button(panel(fallbackToNative),"voiceRetry").click();await until(()=>state(fallbackToNative)==="listening","native fallback");
     assert.equal(Recognition.current.lang,navigator.language);
     button(panel(fallbackToNative),"cancel").click();fallbackToNative.dispose();
     const failing=mount({engine:"openai-compatible"});
