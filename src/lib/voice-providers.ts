@@ -20,6 +20,7 @@ export const VOICE_CAPABILITIES: Readonly<Record<VoiceProviderId, VoiceCapabilit
   "openai-compatible": { interim: false, automaticLanguage: true, transport: "remote-server", authentication: "optional" },
 };
 export type VoiceEvent =
+  | { kind: "permission" }
   | { kind: "listening" }
   | { kind: "interim"; text: string }
   | { kind: "processing" }
