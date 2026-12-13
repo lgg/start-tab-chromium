@@ -13,4 +13,6 @@ assert.equal(resolveVoicePreferences({enabled:true},{}).enabled,true);
 assert.equal(resolveVoicePreferences({enabled:true,language:"auto"},{}).language,"browser");
 assert.equal(resolveVoicePreferences({engine:"whisper-local",language:"auto"},{}).language,"auto");
 assert.deepEqual(resolveVoicePreferences({engine:"native",fallback:["native","whisper-local"]},{}).fallback,["whisper-local"]);
+assert.equal(resolveVoicePreferences({enabled:true,showMic:false,shortcut:"none"},{}).showMic,true);
+assert.equal(resolveVoicePreferences({enabled:true,showMic:false,shortcut:"alt-shift-v"},{}).showMic,false);
 console.log("Voice settings normalization fixtures passed");

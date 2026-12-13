@@ -124,10 +124,43 @@ try{
   button(panel(fallback),"voiceRetry").click();assert.equal(prompts,1);assert.equal(state(fallback),"error");
   window.confirm=()=>true;
   button(panel(fallback),"voiceRetry").click();await until(()=>state(fallback)==="error");assert.match(status(fallback),/voiceError_/);
+  // A genuinely configured batch fallback starts a new recording only after consent.
+  class Recorder {
+    static isTypeSupported(type){return type==="audio/webm;codecs=opus";}
+    state="inactive";
+    constructor(_stream,options){this.mimeType=options.mimeType;}
+    start(){this.state="recording";}
+    stop(){this.state="inactive";this.ondataavailable?.({data:new Blob(["synthetic audio"],{type:"audio/webm"})});this.onstop?.();}
+  }
+  let released=0,uploads=0;
+  Object.defineProperty(globalThis,"MediaRecorder",{configurable:true,value:Recorder});
+  Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[{stop:()=>released++}]})}});
+  const remoteKey=voiceDeviceKey("openai-compatible"),remoteEndpoint="https://api.example.test/v1/audio/transcriptions";
+  control.state[remoteKey]={endpoint:remoteEndpoint,model:"example",protocol:"openai",apiKey:"test-key"};
+  const oldFetch=globalThis.fetch;
+  globalThis.fetch=async (target,init)=>{uploads++;assert.equal(target,remoteEndpoint);assert.equal(new Headers(init.headers).get("Authorization"),"Bearer test-key");return Response.json({text:"batch result"});};
+  try{
+    const remotePrefs=normalizeVoicePreferences({enabled:true,engine:"openai-compatible",language:"auto"});
+    assert.equal(voiceEngineAvailable(remotePrefs),true);
+    await checkVoiceReadiness(remotePrefs);assert.equal(uploads,0);
+    const remoteFallback=mount({fallback:["openai-compatible"]});
+    await start(remoteFallback);Recognition.current.error("network");assert.equal(state(remoteFallback),"error");
+    window.confirm=()=>false;button(panel(remoteFallback),"voiceRetry").click();assert.equal(uploads,0);
+    window.confirm=()=>true;button(panel(remoteFallback),"voiceRetry").click();await until(()=>state(remoteFallback)==="listening");
+    assert.equal(one(remoteFallback.root,".voice-interim").textContent,"");
+    button(panel(remoteFallback),"voiceStop").click();await until(()=>state(remoteFallback)==="ready");
+    assert.equal(transcript(remoteFallback).value,"batch result");assert.equal(released,1);assert.equal(uploads,1);
+    const cancelledBatch=mount({engine:"openai-compatible"});mic(cancelledBatch).click();await until(()=>state(cancelledBatch)==="listening");
+    button(panel(cancelledBatch),"cancel").click();assert.equal(released,2);assert.equal(uploads,1);
+    const abortedNative=mount();await start(abortedNative);Recognition.current.error("aborted");assert.equal(state(abortedNative),"cancelled");
+  }finally{globalThis.fetch=oldFetch;Reflect.deleteProperty(globalThis,"MediaRecorder");Reflect.deleteProperty(navigator,"mediaDevices");delete control.state[remoteKey];}
   const auto=mount({autoAction:true});await start(auto);Recognition.current.result("automatic");button(panel(auto),"voiceStop").click();await until(()=>state(auto)==="sent");assert.equal(copied.at(-1),"automatic");
   const review=mount({destination:"chatgpt-review"});await start(review);await finish(review,"safe review");button(panel(review),"voiceDestination_chatgpt_review").click();await until(()=>state(review)==="sent");
   assert.ok(control.calls.some(call=>Array.isArray(call)&&call[0]==="create"&&call[1].url==="https://chatgpt.com/"));
   assert.equal(copied.at(-1),"safe review");
+  const invalid=mount({destination:"search"});invalid.block.config.providers=[];
+  await start(invalid);await finish(invalid,"query");
+  button(panel(invalid),"voiceDestination_search").click();await until(()=>state(invalid)==="sent");assert.equal(status(invalid),"voiceDispatch_unconfirmed");
   const cancelPage=mount();await start(cancelPage);const live=Recognition.current;window.dispatchEvent(new window.Event("pagehide"));assert.equal(live.aborted,true);
   for(const item of mounts)item.dispose();clearVoiceDrafts();
 
@@ -152,6 +185,7 @@ try{
   const editors=device.querySelectorAll("fieldset");assert.equal(editors.length,2);
   assert.equal(option(editors[0],"voiceApiKey").value,"");assert.equal(option(editors[0],"voiceApiKey").placeholder,"voiceKeySaved");
   assert.equal(option(editors[0],"voiceEndpoint").value,control.state[local].endpoint);
+  value(option(editors[0],"voiceEndpoint"),"https://remote.example.test/inference");button(editors[0],"voiceAuthorizeEndpoint").click();await until(()=>editors[0].textContent.includes("voiceError_invalid_endpoint"));
   permitted=false;
   value(option(editors[0],"voiceEndpoint"),"http://127.0.0.1:8082/inference");
   button(editors[0],"voiceAuthorizeEndpoint").click();await until(()=>editors[0].textContent.includes("voiceError_permission"));
@@ -164,9 +198,12 @@ try{
   button(editors[1],"Groq · whisper-large-v3-turbo").click();
   assert.equal(option(editors[1],"voiceEndpoint").value,"https://api.groq.com/openai/v1/audio/transcriptions");
   button(device,"voiceCheckSetup").click();await until(()=>device.textContent.includes("voiceSetupReady"));
+  delete window.SpeechRecognition;button(device,"voiceCheckSetup").click();await until(()=>device.textContent.includes("voiceError_unsupported"));window.SpeechRecognition=Recognition;
   button(device,"voiceTest").click();await until(()=>device.textContent.includes("voiceState_listening"));
   Recognition.current.result("test partial",false);assert.match(device.textContent,/test partial/);
   Recognition.current.result("test final");button(device,"voiceStop").click();await until(()=>device.textContent.includes("test final"));
+  button(device,"voiceTest").click();await until(()=>device.textContent.includes("voiceState_listening"));
+  removed.emit({permissions:["scripting"]});assert.equal(Recognition.current.aborted,true);
   button(device,"voiceTest").click();await until(()=>device.textContent.includes("voiceState_listening"));
   chrome.storage.onChanged.emit({startPageSettings:{newValue:{...settings,voice:normalizeVoicePreferences({enabled:false})}}},"local");
   assert.equal(button(device,"voiceTest").disabled,true);assert.equal(Recognition.current.aborted,true);

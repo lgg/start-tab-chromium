@@ -21,6 +21,7 @@ try {
   const local={endpoint:"http://localhost:8080/inference",protocol:"whisper-cpp",model:"",apiKey:""};
   const remote={endpoint:"https://example.test/v1/audio/transcriptions",protocol:"openai",model:"whisper-1",apiKey:"test"};
   assert.deepEqual(normalizeDeviceVoiceConfig("whisper-local",local),local);
+  assert.equal(normalizeDeviceVoiceConfig("whisper-local",{...local,model:undefined}).model,"");
   assert.throws(()=>normalizeDeviceVoiceConfig("openai-compatible",{...remote,model:""}),code("invalid-endpoint"));
   assert.throws(()=>normalizeDeviceVoiceConfig("openai-compatible",{...remote,apiKey:"x\ny"}),code("authentication"));
   assert.equal(normalizeDeviceVoiceConfig("openai-compatible",{...remote,apiKey:undefined}).apiKey,"");

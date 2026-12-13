@@ -153,4 +153,21 @@ const rejection=await transcribeBatch(batchConfig,audio,batchConfig.grant,contro
   return Response.json({text:"late"});
 }).then(()=>null,error=>error);
 assert.equal(rejection?.code,"cancelled");
+const duringJson=new AbortController();
+await assert.rejects(transcribeBatch(batchConfig,audio,batchConfig.grant,duringJson.signal,undefined,async()=>{
+  const response=Response.json({text:"late"});
+  response.json=async()=>{duringJson.abort();return {text:"late"};};
+  return response;
+}),/cancelled/);
+Recognition.behavior="normal";events=[];session=native.start(config,emit);
+Recognition.current.abort=()=>{throw Error("already ended");};session.cancel();assert.deepEqual(last(),{kind:"cancelled"});
+events=[];Recorder.behavior="stop-pending";session=batch.start(batchConfig,emit);await flush();
+session.stop();session.stop();const staleStop=Recorder.current.onstop;session.cancel();staleStop?.();
+assert.deepEqual(last(),{kind:"cancelled"});
+Recorder.behavior="normal";
+events=[];session=batch.start(batchConfig,emit);await flush();Recorder.current.mimeType="";session.stop();await flush();
+assert.deepEqual(last(),{kind:"final",text:"test"});
+class RejectingCloseContext extends AudioContextMock { close(){return Promise.reject(Error("already closed"));} }
+events=[];const rejectClose=batchVoiceAdapter("whisper-local",{...env,AudioContext:RejectingCloseContext as unknown as typeof AudioContext});
+session=rejectClose.start({...batchConfig,silenceMs:1000},emit);await flush();session.cancel();await flush();assert.deepEqual(last(),{kind:"cancelled"});
 console.log("Voice cancellation, deadlines, silence and capability boundary fixtures passed");
