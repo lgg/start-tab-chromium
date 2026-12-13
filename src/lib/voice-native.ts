@@ -60,7 +60,7 @@ export function nativeVoiceAdapter(host: RecognitionHost, browserLanguage: () =>
       if (recognition.lang === "auto") throw new VoiceError("unsupported");
       recognition.continuous = true;
       recognition.interimResults = true;
-      let done = false, stopping = false, final = "";
+      let done = false, stopping = false, started = false, final = "";
       let silence: ReturnType<typeof setTimeout> | undefined;
       let deadline: ReturnType<typeof setTimeout> | undefined;
       let stopDeadline: ReturnType<typeof setTimeout> | undefined;
@@ -76,6 +76,7 @@ export function nativeVoiceAdapter(host: RecognitionHost, browserLanguage: () =>
       };
       const stop = () => {
         if (done || stopping) return;
+        if (!started) { finish({kind:"cancelled"},true); return; }
         stopping = true;
         clearTimeout(silence); clearTimeout(deadline);
         try {
@@ -87,7 +88,7 @@ export function nativeVoiceAdapter(host: RecognitionHost, browserLanguage: () =>
         clearTimeout(silence);
         if (!stopping && config.silenceMs !== null) silence = setTimeout(stop, config.silenceMs);
       };
-      recognition.onstart = () => { if (!done && !stopping) { emit({kind:"listening"}); resetSilence(); } };
+      recognition.onstart = () => { if (!done && !stopping) { started=true; emit({kind:"listening"}); resetSilence(); } };
       recognition.onresult = ({results}) => {
         if (done) return;
         const text = assembleSpeech(results);

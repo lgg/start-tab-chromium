@@ -31,7 +31,7 @@ export function batchVoiceAdapter(id: BatchConfig["provider"], env: CaptureEnvir
       const controller = new AbortController();
       let stream: MediaStream | undefined, recorder: MediaRecorder | undefined, audioContext: AudioContext | undefined;
       let deadline: ReturnType<typeof setTimeout> | undefined, poll: ReturnType<typeof setInterval> | undefined;
-      let done = false, stopping = false, bytes = 0;
+      let done = false, stopping = false, processing = false, bytes = 0;
       const chunks: Blob[] = [];
       const release = () => {
         clearTimeout(deadline); clearInterval(poll);
@@ -56,10 +56,10 @@ export function batchVoiceAdapter(id: BatchConfig["provider"], env: CaptureEnvir
         if (done || stopping) return;
         stopping = true;
         clearInterval(poll); clearTimeout(deadline);
-        if (!recorder) { finish({kind:"cancelled"}); return; }
+        if (!recorder || recorder.state==="inactive") { finish({kind:"cancelled"}); return; }
         try {
           recorder.stop();
-          if (!done) deadline = setTimeout(()=>finish({kind:"error",code:"timeout"}),10_000);
+          if (!done && !processing) deadline = setTimeout(()=>finish({kind:"error",code:"timeout"}),10_000);
         } catch { finish({kind:"error",code:"service"}); }
       };
       const begin = async () => {
@@ -78,6 +78,7 @@ export function batchVoiceAdapter(id: BatchConfig["provider"], env: CaptureEnvir
           recorder.onerror = () => finish({kind:"error",code:"service"});
           recorder.onstop = () => {
             if (done) return;
+            processing=true;
             const audio = new Blob(chunks,{type:recorder!.mimeType || mimeType});
             release(); chunks.length = 0;
             void (async () => {

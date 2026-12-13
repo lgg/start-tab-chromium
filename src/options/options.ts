@@ -523,7 +523,7 @@ function renderGeneral(): HTMLElement {
     }, i18n.t("settingsSaved"), true);
   });
   item.body.append(form);
-  if (startTabPageAvailable) item.body.append(createDeviceVoiceOptions(i18n, normalizeVoicePreferences(settings.voice)));
+  if (startTabPageAvailable) item.body.append(createDeviceVoiceOptions(i18n, {...normalizeVoicePreferences(settings.voice),enabled:settings.startTab.enabled&&normalizeVoicePreferences(settings.voice).enabled}));
   return item.root;
 }
 

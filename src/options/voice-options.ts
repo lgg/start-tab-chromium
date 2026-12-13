@@ -30,9 +30,9 @@ export function createPortableVoiceControls(i18n:I18n,initial:VoicePreferences|u
   const root=el("fieldset","voice-options");root.append(el("legend","",t("voiceSettings")));
   const enabled=checkbox(values.enabled),showMic=checkbox(values.showMic),autoAction=checkbox(values.autoAction),newTab=checkbox(values.newTab);
   const engine=select(VOICE_ENGINES.map(id=>[id,providerTitle(id)]),values.engine);
-  const language=input("text",values.language);language.pattern="(?:browser|auto|[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,3})";
+  const language=input("text",values.language);language.pattern="(?:browser|auto|[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,3})";language.required=true;
   const destination=select(VOICE_DESTINATIONS.map(id=>[id,t("voiceDestination_"+(id).replaceAll("-","_"))]),values.destination);
-  const silence=checkbox(values.silenceMs!==null),threshold=input("number",String(values.silenceMs??2500));threshold.min="1000";threshold.max="15000";threshold.step="250";
+  const silence=checkbox(values.silenceMs!==null),threshold=input("number",String(values.silenceMs??2500));threshold.min="1000";threshold.max="15000";threshold.step="1";
   const shortcut=select([["none",t("voiceShortcutNone")],["alt-shift-v","Alt + Shift + V"]],values.shortcut);
   const fallbackOptions: [string,string][]=[["",t("voiceShortcutNone")],...VOICE_ENGINES.map(id=>[id,providerTitle(id)] as [string,string])];
   const fallback1=select(fallbackOptions,values.fallback[0]??""),fallback2=select(fallbackOptions,values.fallback[1]??"");
@@ -116,15 +116,15 @@ export function createDeviceVoiceOptions(i18n:I18n,preferences:VoicePreferences)
   root.append(consent,revoke,status);refresh();
   const test=button(t("voiceTest")),stop=button(t("voiceStop")),cancel=button(t("cancel")),testStatus=el("p","voice-status");testStatus.setAttribute("role","status");
   if(!preferences.enabled){test.disabled=true;stop.disabled=true;cancel.disabled=true;root.append(el("h3","",t("voiceTest")),test,stop,cancel);return root;}
-  let session:VoiceSession|null=null,active=false,generation=0;
+  let session:VoiceSession|null=null,active=false,generation=0,invalidated=false;
   const available=preferences.engine==="native"
     ?nativeVoiceAdapter(window as unknown as Parameters<typeof nativeVoiceAdapter>[0],()=>navigator.language).available()
     :batchVoiceAdapter(preferences.engine,{mediaDevices:navigator.mediaDevices,Recorder:globalThis.MediaRecorder,AudioContext:globalThis.AudioContext}).available();
-  const update=()=>{test.disabled=!preferences.enabled||!available||active;stop.disabled=!active;cancel.disabled=!active;};
+  const update=()=>{test.disabled=invalidated||!preferences.enabled||!available||active;stop.disabled=!active;cancel.disabled=!active;};
   const cancelTest=()=>{generation++;active=false;const old=session;session=null;old?.cancel();testStatus.textContent=t("voiceState_cancelled");update();};
   testStatus.textContent=t(available?"voiceAvailable":"voiceUnavailable");
   test.addEventListener("click",()=>{
-    if(active||!preferences.enabled||!available)return;active=true;const token=++generation;update();
+    if(invalidated||!root.isConnected||active||!preferences.enabled||!available)return;active=true;const token=++generation;update();
     void beginVoiceSession(preferences,event=>{
       if(token!==generation||!root.isConnected)return;
       if(event.kind==="interim"){testStatus.textContent=event.text;return;}
@@ -133,9 +133,11 @@ export function createDeviceVoiceOptions(i18n:I18n,preferences:VoicePreferences)
     },()=>token===generation&&root.isConnected).then(created=>{if(token!==generation||!active||!root.isConnected)created?.cancel();else session=created;},error=>{if(token!==generation)return;active=false;testStatus.textContent=t("voiceError_"+((error instanceof VoiceError?error.code:"service")).replaceAll("-","_"));update();});
   });
   stop.addEventListener("click",()=>session?.stop());cancel.addEventListener("click",cancelTest);
-  const storageChanged=(changes:Record<string,chrome.storage.StorageChange>,area:string)=>{if(area==="local"&&(changes.startPageSettings||Object.keys(changes).some(key=>key.startsWith(VOICE_DEVICE_KEY_PREFIX))))cancelTest();};
-  const observer=new MutationObserver(()=>{if(!root.isConnected){cancelTest();observer.disconnect();window.removeEventListener("pagehide",cancelTest);chrome.storage.onChanged.removeListener(storageChanged);}});
-  queueMicrotask(()=>{if(root.isConnected){observer.observe(document.body,{childList:true,subtree:true});window.addEventListener("pagehide",cancelTest,{once:true});chrome.storage.onChanged.addListener(storageChanged);}});
+  const storageChanged=(changes:Record<string,chrome.storage.StorageChange>,area:string)=>{if(area!=="local")return;if(changes.startPageSettings){invalidated=true;cancelTest();}else if(Object.keys(changes).some(key=>key.startsWith(VOICE_DEVICE_KEY_PREFIX)))cancelTest();};
+  const permissionRemoved=()=>cancelTest();
+  const dispose=()=>{invalidated=true;cancelTest();observer.disconnect();window.removeEventListener("pagehide",dispose);chrome.storage.onChanged.removeListener(storageChanged);chrome.permissions.onRemoved.removeListener(permissionRemoved);};
+  const observer=new MutationObserver(()=>{if(!root.isConnected)dispose();});
+  queueMicrotask(()=>{if(root.isConnected){observer.observe(document.body,{childList:true,subtree:true});window.addEventListener("pagehide",dispose,{once:true});chrome.storage.onChanged.addListener(storageChanged);chrome.permissions.onRemoved.addListener(permissionRemoved);}});
   root.append(el("h3","",t("voiceTest")),test,stop,cancel,testStatus);update();
   return root;
 }

@@ -45,7 +45,7 @@ export function normalizeVoiceOverrides(value: unknown): VoiceOverrides {
   return out;
 }
 export function normalizeVoicePreferences(value: unknown): VoicePreferences {
-  return {...DEFAULT_VOICE,...normalizeVoiceOverrides(value)};
+  return {...DEFAULT_VOICE,fallback:[],...normalizeVoiceOverrides(value)};
 }
 export function resolveVoicePreferences(global: unknown, overrides: unknown): VoicePreferences {
   const master = normalizeVoicePreferences(global);

@@ -11,6 +11,16 @@ import { browserVoiceDestination, dispatchVoiceText, VOICE_AUTOSEND_KEY } from "
 
 type State = "idle"|"permission"|"listening"|"processing"|"ready"|"error"|"cancelled"|"dispatching"|"sent";
 let activeCapture: (()=>void)|null = null;
+type VoiceDraft = { text:string; state:"ready"|"sent"; signature:string; detail?:string };
+const voiceDrafts=new Map<string,VoiceDraft>();
+export function pruneVoiceDrafts(settings:BlockRenderContext["settings"]):void {
+  for(const [id,draft] of voiceDrafts){
+    const block=settings.layout.blocks.find(candidate=>candidate.id===id);
+    if(!settings.startTab.enabled||block?.type!=="search"||!block.enabled||
+       !resolveVoicePreferences(settings.voice,block.config.voice).enabled||
+       JSON.stringify(resolveVoicePreferences(settings.voice,block.config.voice))!==draft.signature)voiceDrafts.delete(id);
+  }
+}
 export function providerTitle(id:VoiceProviderId):string {
   return id==="native"?"Chrome Web Speech":id==="whisper-local"?"Local Whisper":"OpenAI-compatible";
 }
@@ -31,7 +41,11 @@ export async function beginVoiceSession(preferences:VoicePreferences,emit:(event
 }
 export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,form:HTMLFormElement,container:HTMLElement,context:BlockRenderContext):void {
   const preferences=resolveVoicePreferences(context.settings.voice,block.config.voice);
-  if (!preferences.enabled || !context.settings.startTab.enabled) return;
+  if (!preferences.enabled || !context.settings.startTab.enabled || !block.enabled || context.editingLayout) return;
+  const signature=JSON.stringify(preferences);
+  const saved=voiceDrafts.get(block.id);
+  const restored=saved?.signature===signature?saved:undefined;
+  voiceDrafts.delete(block.id);
   const t=context.i18n.t;
   const mic=node("button","button button--secondary voice-mic","🎙");
   mic.type="button"; mic.title=t("voiceStart"); mic.setAttribute("aria-label",t("voiceStart"));
@@ -78,10 +92,10 @@ export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,fo
     update("cancelled");
   };
   const cancelOwned=()=>cancelCapture(true);
-  const close=()=>{cancelCapture(true);panel.hidden=true;mic.setAttribute("aria-expanded","false");};
+  const close=()=>{voiceDrafts.delete(block.id);cancelCapture(true);panel.hidden=true;mic.setAttribute("aria-expanded","false");if(!mic.hidden)mic.focus();else form.querySelector("input")?.focus();};
   const selectFallback=()=>preferences.fallback.find(id=>!attempted.has(id));
   const startCapture=async()=>{
-    if(disposed||capturing()||state==="dispatching"||state==="sent")return;
+    if(disposed||!form.isConnected||capturing()||state==="dispatching"||state==="sent")return;
     if(state==="error"&&currentEngine!==preferences.engine&&currentEngine!=="whisper-local"&&!window.confirm(t("voiceCloudFallbackConsent")))return;
     if(activeCapture&&activeCapture!==cancelOwned)activeCapture();
     activeCapture=cancelOwned;
@@ -124,7 +138,7 @@ export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,fo
     }catch(error){fail(error instanceof VoiceError?error.code:"service");}
   };
   const dispatch=async()=>{
-    if(disposed||state!=="ready"||!transcript.value.trim())return;
+    if(disposed||!form.isConnected||state!=="ready"||!transcript.value.trim())return;
     const token=generation;
     const controller=new AbortController();dispatchAbort=controller;
     update("dispatching");
@@ -138,7 +152,7 @@ export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,fo
     }finally{if(dispatchAbort===controller)dispatchAbort=null;}
   };
   const toggle=()=>{
-    if(disposed)return;
+    if(disposed||!form.isConnected)return;
     if(capturing()){session?.stop();return;}
     if(panel.hidden){void startCapture();return;}
     if(state==="sent"){close();return;}
@@ -154,12 +168,12 @@ export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,fo
     if(changes.startPageSettings){
       const widget=Array.isArray(settings?.layout?.blocks)?settings.layout.blocks.find((candidate:BlockInstance)=>candidate.id===block.id):undefined;
       if(!settings?.startTab?.enabled||!widget?.enabled||JSON.stringify(resolveVoicePreferences(settings.voice,widget.config?.voice))!==JSON.stringify(preferences)){
-        dispose();panel.hidden=true;mic.hidden=true;mic.disabled=true;
+        voiceDrafts.delete(block.id);dispose(false);panel.hidden=true;mic.hidden=true;mic.disabled=true;
       }
     }
     if(Object.keys(changes).some(key=>key.startsWith(VOICE_DEVICE_KEY_PREFIX)||key===VOICE_AUTOSEND_KEY))cancelCapture(true);
   };
-  const permissionRemoved=()=>cancelCapture(true);
+  const permissionRemoved=()=>{voiceDrafts.delete(block.id);cancelCapture(true);};
   mic.addEventListener("click",toggle);start.addEventListener("click",()=>void startCapture());stop.addEventListener("click",()=>session?.stop());cancel.addEventListener("click",close);
   transcript.addEventListener("input",()=>{confirmedText=transcript.value;if(state==="ready")update("ready");});
   action.addEventListener("click",()=>void dispatch());
@@ -167,14 +181,20 @@ export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,fo
   if(preferences.shortcut!=="none")container.addEventListener("keydown",keydown);
   chrome.storage.onChanged.addListener(storageChanged);
   chrome.permissions.onRemoved.addListener(permissionRemoved);
-  const dispose=()=>{
-    if(!disposed){disposed=true;cancelCapture(true);}
+  const pageHide=()=>{voiceDrafts.clear();dispose(false);};
+  const dispose=(preserve:boolean)=>{
+    if(disposed)return;
+    if(preserve && transcript.value.trim()){
+      const dispatched=state==="sent"||state==="dispatching";
+      voiceDrafts.set(block.id,{text:transcript.value,signature,state:dispatched?"sent":"ready",detail:state==="dispatching"?t("voiceDispatch_unconfirmed"):state==="sent"?status.textContent??undefined:undefined});
+    }
+    disposed=true;cancelCapture(true);
     chrome.storage.onChanged.removeListener(storageChanged);
     chrome.permissions.onRemoved.removeListener(permissionRemoved);
     container.removeEventListener("keydown",keydown);
-    window.removeEventListener("pagehide",dispose);
+    window.removeEventListener("pagehide",pageHide);
   };
-  window.addEventListener("pagehide",dispose,{once:true});
-  context.registerCleanup(dispose);
-  update("idle");
+  window.addEventListener("pagehide",pageHide,{once:true});
+  context.registerCleanup(()=>dispose(true));
+  if(restored){panel.hidden=false;transcript.value=restored.text;confirmedText=restored.text;update(restored.state,restored.detail);}else update("idle");
 }
