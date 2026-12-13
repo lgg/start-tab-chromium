@@ -1,3 +1,5 @@
+import { createPortableVoiceControls, createDeviceVoiceOptions } from "./voice-options.js";
+import { normalizeVoicePreferences } from "../lib/voice-settings.js";
 import { type SiteSchedules } from "../lib/blocker-schedule.js";
 import { normalizeHistory, type BlockerHistory } from "../lib/blocker-history.js";
 import { scheduleControl, historyView } from "./blocker-tools.js";
@@ -372,6 +374,8 @@ function renderGeneral(): HTMLElement {
   const item = section("general", i18n.t("sectionGeneral"), i18n.t("sectionGeneralDescription"));
   const form = element("form", "option-form");
   const baseSettings = cloneSettings(settings);
+  const voiceControls = startTabPageAvailable ? createPortableVoiceControls(i18n, baseSettings.voice) : null;
+  const initialVoiceSignature = voiceControls?.signature();
   const baseRuntimeUpdatedAt = runtime.updatedAt;
   const baseLocale = localePreference;
   const startTabEnabled = checkbox(settings.startTab.enabled);
@@ -438,11 +442,12 @@ function renderGeneral(): HTMLElement {
     settingField(i18n.t("defaultMinutesPerAvoidedVisit"), defaultMinutes),
     settingField(i18n.t("avoidedVisitDedupeSeconds"), dedupeSeconds),
   );
+  if (voiceControls) form.append(voiceControls.root);
   const save = button(i18n.t("saveGeneralSettings"), "button button--primary");
   save.type = "submit";
   const discard = button(i18n.t("cancel"), "button button--secondary");
   const signature = (): string => JSON.stringify([
-    startTabEnabled.checked, locale.value, buttonVisibility.value, hoverArea.value,
+    startTabEnabled.checked, locale.value, buttonVisibility.value, hoverArea.value, voiceControls?.signature(),
     mode.value, zone.value, columns.value, rowHeight.value, gap.value,
     containedMaxWidth.value, showTitles.checked, preset.value, defaultMinutes.value, dedupeSeconds.value,
   ]);
@@ -467,6 +472,7 @@ function renderGeneral(): HTMLElement {
       next = settingsWithLayoutPreset(next, preset.value as LayoutPresetId);
     }
     next.startTab.enabled = startTabPageAvailable ? startTabEnabled.checked : baseSettings.startTab.enabled;
+    if (voiceControls && (baseSettings.voice || voiceControls.signature() !== initialVoiceSignature)) next.voice = voiceControls.read();
     next.settingsButton.visibility = buttonVisibility.value as typeof next.settingsButton.visibility;
     next.settingsButton.hoverArea = hoverArea.value as typeof next.settingsButton.hoverArea;
     next.layout.mode = mode.value as LayoutMode;
@@ -517,6 +523,7 @@ function renderGeneral(): HTMLElement {
     }, i18n.t("settingsSaved"), true);
   });
   item.body.append(form);
+  if (startTabPageAvailable) item.body.append(createDeviceVoiceOptions(i18n, {...normalizeVoicePreferences(settings.voice),enabled:settings.startTab.enabled&&normalizeVoicePreferences(settings.voice).enabled}));
   return item.root;
 }
 
@@ -532,7 +539,7 @@ function blockActions(block: BlockInstance): HTMLElement {
   const edit = button(i18n.t("edit"), "button button--secondary");
   edit.addEventListener("click", () => runUiTask(async () => {
     await editBlockInstance(block, i18n, (edited) =>
-      persistEditor(() => updateBlockInstance(block.id, () => edited, block.updatedAt), i18n.t("instanceUpdated")));
+      persistEditor(() => updateBlockInstance(block.id, () => edited, block.updatedAt), i18n.t("instanceUpdated")), startTabPageAvailable);
   }));
   const toggle = button(i18n.t(block.enabled ? "disable" : "enable"), "button button--secondary");
   toggle.addEventListener("click", () => void runAction(async () => {
@@ -587,7 +594,7 @@ function renderBlocks(): HTMLElement {
   add.addEventListener("click", () => runUiTask(async () => {
     const created = createBlockInstanceDraft(settings, addSelect.value as BlockType);
     await editBlockInstance(created, i18n, (configured) =>
-      persistEditor(() => saveNewBlockInstance(configured), i18n.t("instanceAdded")));
+      persistEditor(() => saveNewBlockInstance(configured), i18n.t("instanceAdded")), startTabPageAvailable);
   }));
   addRow.append(addSelect, add);
   const list = element("div", "instance-list");

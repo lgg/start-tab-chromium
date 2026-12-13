@@ -167,3 +167,17 @@ const orphanedV2 = normalizeRuntimeState({ ...aliasRuntime, version: 2 }, noLite
 assert.equal(orphanedV2.notes["note-a"], undefined, "Current orphan IDs must not be mistaken for legacy aliases");
 assert.equal(orphanedV2.linkPages["links-a"], 0);
 console.log("Round 67 runtime instance isolation regressions passed");
+
+import "./voice-provider-fixtures.js";
+
+import "./voice-settings-fixtures.js";
+
+import "./voice-device-fixtures.js";
+
+import "./voice-destination-fixtures.js";
+
+await import("./voice-capture-fixtures.js");
+
+await import("./voice-boundary-fixtures.js");
+
+await import("./voice-dispatch-boundary-fixtures.js");

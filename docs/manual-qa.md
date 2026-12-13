@@ -50,3 +50,7 @@ Record failures in the [issue tracker](https://github.com/lgg/start-tab-chromium
 - Check mandatory reason, countdown/cancel, one-time access, reload/redirect, stale tabs, expiry and incognito isolation; confirm the original blocklist remains unchanged.
 - Check local event filters, rolling 24-hour boundaries, independent clear, retention, and optional blocked-page statistics. Confirm reasons are absent from exported and synced data.
 - Record real Chromium results separately from automated fixtures; see [blocker limitations](blocker-schedules-access-history.md).
+
+## Voice dictation (3.2.0 candidate)
+
+Execute the [voice dictation acceptance checks](voice-dictation.md#architecture-and-verification) with a real Chromium full build and a local Whisper server on an unused loopback port. Record actual behavior and distinguish mock checks from real microphone/transcription evidence. Include disabled/blocker-only parity and optional permission revocation; do not mark acceptance based on the isolated fixtures alone.

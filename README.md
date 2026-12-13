@@ -10,7 +10,7 @@ A customizable new tab page and website blocker for Chromium browsers.<br>Keep y
 
 [![DOWNLOAD ZIP](https://img.shields.io/badge/DOWNLOAD%20ZIP-7dd3fc?style=for-the-badge&logo=googlechrome&logoColor=071018)](https://github.com/lgg/start-tab-chromium/releases/latest) [![INSTALL FROM SOURCE](https://img.shields.io/badge/INSTALL%20FROM%20SOURCE-7dd3fc?style=for-the-badge&logo=github&logoColor=071018)](#build-from-source)
 
-![Current source version v3.1.1](https://img.shields.io/badge/version-v3.1.1-7dd3fc)
+![Current source version v3.2.0](https://img.shields.io/badge/version-v3.2.0-7dd3fc)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Platform Chromium](https://img.shields.io/badge/platform-Chromium-7dd3fc)
 ![Manifest V3](https://img.shields.io/badge/manifest-V3-555)
@@ -45,6 +45,10 @@ English / Russian interface. The version badge identifies the current source. In
 | Utilities | Commands, focus statistics |
 
 Most widgets support multiple independent instances with their own settings and data. Commands, recent history, browser pinned tabs and focus statistics are single-instance widgets. Timers, stopwatches and Pomodoro sessions persist across tabs and service-worker restarts. Timers and Pomodoro support optional completion notifications. Weather uses Open-Meteo; IP lookup supports configurable providers.
+
+### Voice dictation (development branch)
+
+Optional microphone support for Search widgets, using browser-native recognition, a configured local Whisper server or an explicitly authorized compatible remote API. Voice is off by default. See the [setup, privacy and acceptance guide](docs/voice-dictation.md). This branch is not yet a verified release.
 
 ### Website blocker
 

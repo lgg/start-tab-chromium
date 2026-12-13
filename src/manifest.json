@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_appName__",
-  "version": "3.1.1",
+  "version": "3.2.0",
   "default_locale": "en",
   "description": "__MSG_appDescription__",
   "icons": {
@@ -49,12 +49,21 @@
     "webNavigation",
     "webRequest"
   ],
-  "host_permissions": ["<all_urls>"],
+  "host_permissions": [
+    "<all_urls>"
+  ],
   "web_accessible_resources": [
     {
-      "resources": ["blocked.html"],
-      "matches": ["<all_urls>"]
+      "resources": [
+        "blocked.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
     }
   ],
-  "incognito": "split"
+  "incognito": "split",
+  "optional_permissions": [
+    "scripting"
+  ]
 }

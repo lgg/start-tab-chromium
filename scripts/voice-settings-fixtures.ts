@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import { DEFAULT_VOICE, normalizeVoiceOverrides, normalizeVoicePreferences, resolveVoicePreferences } from "../src/lib/voice-settings.js";
+assert.deepEqual(normalizeVoicePreferences(undefined),DEFAULT_VOICE);
+assert.deepEqual(normalizeVoiceOverrides([]),{});
+assert.deepEqual(normalizeVoiceOverrides({enabled:"yes",showMic:1,engine:"bad",language:"invalid language",destination:"bad",silenceMs:NaN,autoAction:1,shortcut:"bad",newTab:"no",fallback:"native",apiKey:"secret"}),{});
+assert.deepEqual(normalizeVoiceOverrides({enabled:true,showMic:false,engine:"whisper-local",language:"ru-RU",destination:"copy",silenceMs:2,autoAction:true,shortcut:"alt-shift-v",newTab:false,fallback:["native","native","bad","openai-compatible"],apiKey:"secret"}),{enabled:true,showMic:false,engine:"whisper-local",language:"ru-RU",destination:"copy",silenceMs:1000,autoAction:true,shortcut:"alt-shift-v",newTab:false,fallback:["native","openai-compatible"]});
+assert.equal(normalizeVoiceOverrides({silenceMs:99999}).silenceMs,15000);
+assert.equal(normalizeVoiceOverrides({silenceMs:2345.6}).silenceMs,2346);
+assert.equal(normalizeVoiceOverrides({silenceMs:null}).silenceMs,null);
+assert.equal(resolveVoicePreferences({enabled:false},{enabled:true}).enabled,false);
+assert.equal(resolveVoicePreferences({enabled:true},{enabled:false}).enabled,false);
+assert.equal(resolveVoicePreferences({enabled:true},{}).enabled,true);
+assert.equal(resolveVoicePreferences({enabled:true,language:"auto"},{}).language,"browser");
+assert.equal(resolveVoicePreferences({engine:"whisper-local",language:"auto"},{}).language,"auto");
+assert.deepEqual(resolveVoicePreferences({engine:"native",fallback:["native","whisper-local"]},{}).fallback,["whisper-local"]);
+assert.equal(resolveVoicePreferences({enabled:true,showMic:false,shortcut:"none"},{}).showMic,true);
+assert.equal(resolveVoicePreferences({enabled:true,showMic:false,shortcut:"alt-shift-v"},{}).showMic,false);
+console.log("Voice settings normalization fixtures passed");

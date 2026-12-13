@@ -767,3 +767,15 @@ body {
 .draft-recovery > button { justify-self: start; }
 .hidden-note-draft { display: grid; gap: 8px; }
 .hidden-note-draft textarea { min-height: 100px; resize: vertical; }
+
+/* Voice dictation stays inside the Search widget and uses existing theme tokens. */
+.voice-mic { flex: 0 0 auto; min-width: 2.5rem; }
+.voice-panel { display: grid; gap: .5rem; margin-top: .5rem; min-width: 0; }
+.voice-panel[hidden], .voice-mic[hidden] { display: none; }
+.voice-status, .voice-provider, .voice-interim { margin: 0; font-size: .82em; overflow-wrap: anywhere; }
+.voice-provider { opacity: .8; }
+.voice-transcript { width: 100%; min-height: 3.5rem; resize: vertical; box-sizing: border-box; }
+.voice-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.voice-mic[data-state="listening"] { animation: voice-pulse 1.4s ease-in-out infinite; outline: 2px solid currentColor; }
+@keyframes voice-pulse { 50% { opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .voice-mic[data-state="listening"] { animation: none; } }

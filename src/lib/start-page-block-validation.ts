@@ -1,3 +1,4 @@
+import { normalizeVoiceOverrides } from "./voice-settings.js";
 import { defaultBlockConfig } from "./start-page-defaults.js";
 import type { BlockConfig, BlockConfigFor, BlockType, ValidationIssue } from "./start-page-types.js";
 import {
@@ -54,7 +55,7 @@ export function normalizeBlockConfig(
       const fallback = defaultBlockConfig("search");
       const providers = normalizeSearchProviders(source.providers, fallback.providers, `${path}.providers`, issues);
       const requested = trimmedString(source.provider, fallback.provider, 100);
-      return { type, provider: providers.some((provider) => provider.id === requested) ? requested : providers[0]!.id, providers, placeholder: stringValue(source.placeholder, fallback.placeholder, 160) };
+      return { type, ...(isRecord(source.voice) ? { voice: normalizeVoiceOverrides(source.voice) } : {}), provider: providers.some((provider) => provider.id === requested) ? requested : providers[0]!.id, providers, placeholder: stringValue(source.placeholder, fallback.placeholder, 160) };
     }
     case "timer": {
       const fallback = defaultBlockConfig("timer");

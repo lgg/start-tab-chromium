@@ -1,3 +1,4 @@
+import { normalizeVoicePreferences } from "./voice-settings.js";
 import {
   BLOCK_INSTANCE_SCHEMA_VERSION,
   START_PAGE_SCHEMA_VERSION,
@@ -163,6 +164,7 @@ export function normalizeStartPageSettingsWithReport(value: unknown): { settings
   const selectedThemeId = getBuiltInTheme(requestedThemeId) || customThemes.some((theme) => theme.id === requestedThemeId) ? requestedThemeId : DEFAULT_SETTINGS.themes.selectedThemeId;
   const settings: StartPageSettings = {
     schemaVersion: START_PAGE_SCHEMA_VERSION,
+    ...(isRecord(value.voice) ? { voice: normalizeVoicePreferences(value.voice) } : {}),
     updatedAt: timestampValue(value.updatedAt, 0),
     startTab: { enabled: booleanValue(startTab.enabled, DEFAULT_SETTINGS.startTab.enabled) },
     settingsButton: { visibility: oneOf(settingsButton.visibility, SETTINGS_VISIBILITY, DEFAULT_SETTINGS.settingsButton.visibility), hoverArea: oneOf(settingsButton.hoverArea, SETTINGS_HOVER_AREAS, DEFAULT_SETTINGS.settingsButton.hoverArea) },

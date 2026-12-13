@@ -1,3 +1,4 @@
+import { pruneVoiceDrafts, clearVoiceDrafts } from "./voice-widget.js";
 import { commitStorageMutationWithRevision } from "../lib/data-revision.js";
 import { getLocalePreference, loadI18n, type I18n, type LocalePreference } from "../lib/i18n.js";
 import { jsonContentEqual } from "../lib/json-content.js";
@@ -282,6 +283,7 @@ function render(): void {
     : null;
   clearRenderCleanups();
   const settings = editor.settings;
+  pruneVoiceDrafts(savedSettings);
   // While editing a layout a removed block can still be restored by Cancel.
   // Only prune against committed layouts, not transient editor drafts.
   if (!editor.isActive) {
@@ -296,6 +298,7 @@ function render(): void {
     i18n,
     settings,
     runtime,
+    editingLayout: editor.isActive,
     setRuntime: async (mutation) => {
       const operation = async () => {
         switch (mutation.kind) {
@@ -620,6 +623,7 @@ function dispose(): void {
   disposed = true;
   editor?.cancelPointer();
   clearRenderCleanups();
+  clearVoiceDrafts();
   renderScheduler.dispose();
   chrome.storage.onChanged.removeListener(handleStorageChange);
   window.removeEventListener(GATE_CHANGE_EVENT, handleGateChange);

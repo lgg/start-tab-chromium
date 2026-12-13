@@ -10,6 +10,7 @@ export type RuntimeMutation =
 export interface BlockRenderContext {
   i18n: I18n;
   settings: StartPageSettings;
+  editingLayout?: boolean;
   runtime: StartPageRuntimeState;
   setRuntime: (mutation: RuntimeMutation) => Promise<Ack>;
   requestRender: () => void;
