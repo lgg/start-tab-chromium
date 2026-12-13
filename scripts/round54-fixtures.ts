@@ -171,3 +171,5 @@ console.log("Round 67 runtime instance isolation regressions passed");
 import "./voice-provider-fixtures.js";
 
 import "./voice-settings-fixtures.js";
+
+import "./voice-device-fixtures.js";
