@@ -1,0 +1,179 @@
+import type { BlockInstance } from "../lib/start-page-types.js";
+import type { BlockRenderContext } from "./block-renderer-types.js";
+import { VoiceError, VOICE_CAPABILITIES } from "../lib/voice-providers.js";
+import type { VoiceEvent, VoiceSession, VoiceProviderId } from "../lib/voice-providers.js";
+import { nativeVoiceAdapter } from "../lib/voice-native.js";
+import { batchVoiceAdapter } from "../lib/voice-batch-capture.js";
+import { authorizedBatchConfig, VOICE_DEVICE_KEY_PREFIX } from "../lib/voice-device-settings.js";
+import { resolveVoicePreferences } from "../lib/voice-settings.js";
+import type { VoicePreferences } from "../lib/voice-settings.js";
+import { browserVoiceDestination, dispatchVoiceText, VOICE_AUTOSEND_KEY } from "./voice-destinations.js";
+
+type State = "idle"|"permission"|"listening"|"processing"|"ready"|"error"|"cancelled"|"dispatching"|"sent";
+let activeCapture: (()=>void)|null = null;
+export function providerTitle(id:VoiceProviderId):string {
+  return id==="native"?"Chrome Web Speech":id==="whisper-local"?"Local Whisper":"OpenAI-compatible";
+}
+function node<K extends keyof HTMLElementTagNameMap>(tag:K,className:string,text=""):HTMLElementTagNameMap[K] {
+  const element=document.createElement(tag); element.className=className; element.textContent=text; return element;
+}
+export async function beginVoiceSession(preferences:VoicePreferences,emit:(event:VoiceEvent)=>void,isCurrent:()=>boolean):Promise<VoiceSession|null> {
+  const {engine,language,silenceMs}=preferences;
+  if (!isCurrent()) return null;
+  if (engine==="native") {
+    const adapter=nativeVoiceAdapter(window as unknown as Parameters<typeof nativeVoiceAdapter>[0],()=>navigator.language);
+    return adapter.start({language,silenceMs},emit);
+  }
+  const authorized=await authorizedBatchConfig(engine,language==="browser"?navigator.language:language);
+  if (!isCurrent()) return null;
+  const adapter=batchVoiceAdapter(engine,{mediaDevices:navigator.mediaDevices,Recorder:globalThis.MediaRecorder,AudioContext:globalThis.AudioContext});
+  return adapter.start({...authorized.config,grant:authorized.grant,credential:authorized.credential,silenceMs},emit);
+}
+export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,form:HTMLFormElement,container:HTMLElement,context:BlockRenderContext):void {
+  const preferences=resolveVoicePreferences(context.settings.voice,block.config.voice);
+  if (!preferences.enabled) return;
+  const t=context.i18n.t;
+  const mic=node("button","button button--secondary voice-mic","🎙");
+  mic.type="button"; mic.title=t("voiceStart"); mic.setAttribute("aria-label",t("voiceStart"));
+  mic.setAttribute("aria-expanded","false");
+  mic.hidden=!preferences.showMic;
+  const panel=node("div","voice-panel"); panel.hidden=true;
+  const status=node("p","voice-status"); status.setAttribute("role","status"); status.setAttribute("aria-live","polite");
+  const provider=node("p","voice-provider",providerTitle(preferences.engine)+" · "+t("voiceTransport_"+VOICE_CAPABILITIES[preferences.engine].transport));
+  const live=node("p","voice-interim"); live.setAttribute("aria-live","polite");
+  const transcript=node("textarea","input voice-transcript"); transcript.rows=3; transcript.setAttribute("aria-label",t("voiceTranscript")); transcript.autocomplete="off";
+  const controls=node("div","voice-actions");
+  const start=node("button","button button--secondary",t("voiceStart"));
+  const stop=node("button","button button--secondary",t("voiceStop"));
+  const cancel=node("button","button button--secondary",t("cancel"));
+  const action=node("button","button button--primary",t("voiceDestination_"+preferences.destination));
+  const copy=node("button","button button--secondary",t("voiceCopy"));
+  for (const button of [start,stop,cancel,action,copy]) button.type="button";
+  controls.append(start,stop,cancel,action,copy); panel.append(provider,status,live,transcript,controls);
+  form.append(mic); container.append(panel);
+  let state:State="idle", disposed=false, generation=0, session:VoiceSession|null=null;
+  let dispatchAbort:AbortController|null=null, confirmedText="", currentEngine=preferences.engine;
+  const attempted=new Set<VoiceProviderId>();
+  const isCurrent=(token:number)=>!disposed&&token===generation&&form.isConnected;
+  const capturing=()=>state==="permission"||state==="listening"||state==="processing";
+  const update=(next:State,detail?:string)=>{
+    state=next; panel.dataset.state=next; mic.dataset.state=next;
+    status.textContent=detail??t("voiceState_"+next);
+    mic.setAttribute("aria-pressed",String(capturing()));
+    mic.setAttribute("aria-expanded",String(!panel.hidden));
+    start.disabled=capturing()||next==="dispatching"||next==="sent";
+    stop.disabled=next!=="listening";
+    cancel.disabled=next==="dispatching"||next==="sent";
+    action.disabled=next!=="ready"||!transcript.value.trim();
+    copy.disabled=!transcript.value.trim()||capturing();
+    transcript.readOnly=capturing()||next==="dispatching"||next==="sent";
+    start.textContent=t(next==="ready"?"voiceContinue":next==="error"?"voiceRetry":"voiceStart");
+  };
+  const cancelCapture=(clear:boolean)=>{
+    generation++; const old=session; session=null; old?.cancel();
+    dispatchAbort?.abort(); dispatchAbort=null;
+    if(activeCapture===cancelOwned)activeCapture=null;
+    live.textContent="";
+    if(clear){confirmedText="";transcript.value="";attempted.clear();currentEngine=preferences.engine;}
+    update("cancelled");
+  };
+  const cancelOwned=()=>cancelCapture(true);
+  const close=()=>{cancelCapture(true);panel.hidden=true;mic.setAttribute("aria-expanded","false");};
+  const selectFallback=(failed:VoiceProviderId):VoiceProviderId|undefined=>{
+    if(failed==="whisper-local")return preferences.fallback.find(id=>id==="whisper-local"&&!attempted.has(id));
+    return preferences.fallback.find(id=>id!=="openai-compatible"&&!attempted.has(id));
+  };
+  const startCapture=async()=>{
+    if(disposed||capturing()||state==="dispatching"||state==="sent")return;
+    if(activeCapture&&activeCapture!==cancelOwned)activeCapture();
+    activeCapture=cancelOwned;
+    panel.hidden=false;
+    const token=++generation;
+    confirmedText=transcript.value.trim();
+    if(state!=="error"){attempted.clear();currentEngine=preferences.engine;}
+    attempted.add(currentEngine);
+    provider.textContent=providerTitle(currentEngine)+" · "+t("voiceTransport_"+VOICE_CAPABILITIES[currentEngine].transport);
+    live.textContent=""; update("permission");
+    const fail=(code:string)=>{
+      if(!isCurrent(token))return;
+      session=null; if(activeCapture===cancelOwned)activeCapture=null;
+      live.textContent=""; transcript.value=confirmedText;
+      const fallback=selectFallback(currentEngine);
+      if(fallback){currentEngine=fallback;update("error",t("voiceError_"+code)+" · "+t("voiceFallbackNext")+": "+providerTitle(fallback));}
+      else {currentEngine=preferences.engine;update("error",t("voiceError_"+code));}
+    };
+    const emit=(event:VoiceEvent)=>{
+      if(!isCurrent(token))return;
+      switch(event.kind){
+        case "permission":update("permission");break;
+        case "listening":update("listening");break;
+        case "interim":live.textContent=event.text;break;
+        case "processing":update("processing");break;
+        case "cancelled":cancelCapture(false);break;
+        case "error":fail(event.code);break;
+        case "final":
+          session=null;if(activeCapture===cancelOwned)activeCapture=null;live.textContent="";
+          transcript.value=[confirmedText,event.text.trim()].filter(Boolean).join(" ");
+          confirmedText=transcript.value;update("ready");transcript.focus();
+          if(preferences.autoAction&&event.text.trim())void dispatch();
+          break;
+      }
+    };
+    try{
+      const language=currentEngine==="native"&&preferences.language==="auto"?"browser":preferences.language;
+      const created=await beginVoiceSession({...preferences,engine:currentEngine,language},emit,()=>isCurrent(token));
+      if(!isCurrent(token)||!capturing())created?.cancel();else session=created;
+    }catch(error){fail(error instanceof VoiceError?error.code:"service");}
+  };
+  const dispatch=async()=>{
+    if(disposed||state!=="ready"||!transcript.value.trim())return;
+    const token=generation;
+    const controller=new AbortController();dispatchAbort=controller;
+    update("dispatching");
+    const searchProvider=block.config.providers.find(candidate=>candidate.id===block.config.provider)??block.config.providers[0];
+    try{
+      const result=await dispatchVoiceText(transcript.value,preferences,searchProvider?.urlTemplate,controller.signal,browserVoiceDestination());
+      if(!isCurrent(token))return;
+      update(result==="manual"?"ready":"sent",t("voiceDispatch_"+result));
+    }catch{
+      if(isCurrent(token))update("sent",t("voiceDispatch_unconfirmed"));
+    }finally{if(dispatchAbort===controller)dispatchAbort=null;}
+  };
+  const toggle=()=>{
+    if(disposed)return;
+    if(capturing()){session?.stop();return;}
+    if(panel.hidden){void startCapture();return;}
+    if(state==="sent"){close();return;}
+    void startCapture();
+  };
+  const keydown=(event:KeyboardEvent)=>{
+    if(preferences.shortcut!=="alt-shift-v"||event.code!=="KeyV"||!event.altKey||!event.shiftKey||event.ctrlKey||event.metaKey||event.repeat)return;
+    event.preventDefault();toggle();
+  };
+  const storageChanged=(changes:Record<string,chrome.storage.StorageChange>,area:string)=>{
+    if(area!=="local"||disposed)return;
+    const settings=changes.startPageSettings?.newValue;
+    if(changes.startPageSettings){
+      const widget=settings?.layout?.blocks?.find((candidate:BlockInstance)=>candidate.id===block.id);
+      if(!settings?.startTab?.enabled||!widget?.enabled||JSON.stringify(resolveVoicePreferences(settings.voice,widget.config?.voice))!==JSON.stringify(preferences)){
+        cancelCapture(true);panel.hidden=true;mic.hidden=true;mic.disabled=true;disposed=true;
+      }
+    }
+    if(Object.keys(changes).some(key=>key.startsWith(VOICE_DEVICE_KEY_PREFIX)||key===VOICE_AUTOSEND_KEY))cancelCapture(true);
+  };
+  const permissionRemoved=()=>cancelCapture(true);
+  mic.addEventListener("click",toggle);start.addEventListener("click",()=>void startCapture());stop.addEventListener("click",()=>session?.stop());cancel.addEventListener("click",close);
+  transcript.addEventListener("input",()=>{confirmedText=transcript.value;if(state==="ready")update("ready");});
+  action.addEventListener("click",()=>void dispatch());
+  copy.addEventListener("click",()=>{void navigator.clipboard.writeText(transcript.value).then(()=>{if(!disposed)status.textContent=t("voiceDispatch_copied");},()=>{if(!disposed)status.textContent=t("voiceDispatch_manual");});});
+  if(preferences.shortcut!=="none")container.addEventListener("keydown",keydown);
+  chrome.storage.onChanged.addListener(storageChanged);
+  chrome.permissions.onRemoved.addListener(permissionRemoved);
+  context.registerCleanup(()=>{
+    if(!disposed){disposed=true;cancelCapture(true);}
+    chrome.storage.onChanged.removeListener(storageChanged);
+    chrome.permissions.onRemoved.removeListener(permissionRemoved);
+    container.removeEventListener("keydown",keydown);
+  });
+  update("idle");
+}

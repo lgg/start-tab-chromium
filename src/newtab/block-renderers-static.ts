@@ -1,3 +1,4 @@
+import { mountVoiceWidget } from "./voice-widget.js";
 import { ownValue } from "../lib/dictionary.js";
 import { buildSearchUrl } from "../lib/start-page-validation-primitives.js";
 import { createDatePartsFormatter, formatDateParts } from "./date-pattern.js";
@@ -107,6 +108,7 @@ export function renderSearch(
     }
   });
   container.append(form);
+  mountVoiceWidget(block,form,container,context);
 }
 
 async function fetchIp(endpoint: string): Promise<IpResult> {
