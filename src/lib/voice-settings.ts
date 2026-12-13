@@ -53,6 +53,7 @@ export function resolveVoicePreferences(global: unknown, overrides: unknown): Vo
   // A widget can opt out but cannot override the master switch.
   effective.enabled = master.enabled && effective.enabled;
   if (effective.engine === "native" && effective.language === "auto") effective.language = "browser";
+  if(!effective.showMic && effective.shortcut==="none")effective.showMic=true;
   effective.fallback = effective.fallback.filter(id=>id!==effective.engine);
   return effective;
 }

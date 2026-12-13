@@ -279,7 +279,7 @@ function configFields(
       const existing = block.config.voice;
       const voiceEnabled = selectInput(existing?.enabled === undefined ? "inherit" : String(existing.enabled), [["inherit", i18n.t("voiceInherit")], ["true", i18n.t("enabled")], ["false", i18n.t("disabled")]]);
       const voiceEngine = selectInput(existing?.engine ?? "inherit", [["inherit", i18n.t("voiceInherit")], ...VOICE_ENGINES.map(id => [id, id] as [string,string])]);
-      const voiceDestination = selectInput(existing?.destination ?? "inherit", [["inherit", i18n.t("voiceInherit")], ...VOICE_DESTINATIONS.map(id => [id, i18n.t("voiceDestination_"+id)] as [string,string])]);
+      const voiceDestination = selectInput(existing?.destination ?? "inherit", [["inherit", i18n.t("voiceInherit")], ...VOICE_DESTINATIONS.map(id => [id, i18n.t("voiceDestination_"+(id).replaceAll("-","_"))] as [string,string])]);
       return {
         fields: [field(i18n.t("searchProvider"), provider), field(i18n.t("searchPlaceholderLabel"), placeholder), field(i18n.t("searchProviders"), providers.root, { wide: true }), field(i18n.t("voiceEnabled"), voiceEnabled), field(i18n.t("voiceEngine"), voiceEngine), field(i18n.t("voiceDestination"), voiceDestination)],
         read: () => {

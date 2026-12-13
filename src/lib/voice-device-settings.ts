@@ -34,8 +34,12 @@ export async function readDeviceVoiceConfig(provider: BatchProviderId): Promise<
   if (!Object.hasOwn(items,key)) return null;
   return normalizeDeviceVoiceConfig(provider,items[key]);
 }
+export function voiceHostPattern(endpoint:string):string {
+  const url=new URL(endpoint);
+  return `${url.protocol}//${url.hostname}/*`;
+}
 export async function hasVoiceHostPermission(endpoint: string): Promise<boolean> {
-  const origin = new URL(endpoint).origin + "/*";
+  const origin = voiceHostPattern(endpoint);
   return chrome.permissions.contains({origins:[origin]});
 }
 /** Only call from an explicit Options save action. Storage keys are not in the backup allowlist. */

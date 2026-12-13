@@ -1598,12 +1598,6 @@
   "voiceDestination_search": {
     "message": "Search"
   },
-  "voiceDestination_chatgpt-review": {
-    "message": "ChatGPT: review and paste"
-  },
-  "voiceDestination_chatgpt-send": {
-    "message": "ChatGPT: auto-send"
-  },
   "voiceDestination_copy": {
     "message": "Copy text"
   },
@@ -1730,15 +1724,6 @@
   "voiceFallbackNext": {
     "message": "Next fallback on retry"
   },
-  "voiceTransport_browser-service": {
-    "message": "Browser speech service may send audio to Google."
-  },
-  "voiceTransport_loopback-server": {
-    "message": "Audio is sent only to your configured loopback server."
-  },
-  "voiceTransport_remote-server": {
-    "message": "Audio leaves this device; charges may apply."
-  },
   "voiceState_idle": {
     "message": "Ready to record"
   },
@@ -1790,9 +1775,6 @@
   "voiceError_permission": {
     "message": "Microphone or endpoint permission denied"
   },
-  "voiceError_no-speech": {
-    "message": "No final speech recognized"
-  },
   "voiceError_offline": {
     "message": "Speech service offline"
   },
@@ -1805,22 +1787,43 @@
   "voiceError_timeout": {
     "message": "Recognition request timed out"
   },
-  "voiceError_invalid-endpoint": {
-    "message": "Invalid endpoint or model"
-  },
-  "voiceError_not-authorized": {
-    "message": "Configure and authorize this endpoint in Options first"
-  },
-  "voiceError_invalid-audio": {
-    "message": "Unsupported, empty or oversized audio"
-  },
   "voiceError_authentication": {
     "message": "Provider rejected credentials"
   },
-  "voiceError_rate-limit": {
+  "voiceDestination_chatgpt_review": {
+    "message": "ChatGPT: review and paste"
+  },
+  "voiceDestination_chatgpt_send": {
+    "message": "ChatGPT: auto-send"
+  },
+  "voiceTransport_browser_service": {
+    "message": "Browser speech service may send audio to Google."
+  },
+  "voiceTransport_loopback_server": {
+    "message": "Audio is sent only to your configured loopback server."
+  },
+  "voiceTransport_remote_server": {
+    "message": "Audio leaves this device; charges may apply."
+  },
+  "voiceError_no_speech": {
+    "message": "No final speech recognized"
+  },
+  "voiceError_invalid_endpoint": {
+    "message": "Invalid endpoint or model"
+  },
+  "voiceError_not_authorized": {
+    "message": "Configure and authorize this endpoint in Options first"
+  },
+  "voiceError_invalid_audio": {
+    "message": "Unsupported, empty or oversized audio"
+  },
+  "voiceError_rate_limit": {
     "message": "Provider rate limit reached"
   },
-  "voiceError_invalid-response": {
+  "voiceError_invalid_response": {
     "message": "Unexpected transcription response"
+  },
+  "voiceCloudFallbackConsent": {
+    "message": "The fallback engine may send a new recording to an external service and incur API charges. Continue?"
   }
 }

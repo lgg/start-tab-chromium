@@ -46,7 +46,7 @@ export async function voiceAutoSendAllowed():Promise<boolean> {
 }
 /** Must be invoked directly from the Options consent button. */
 export async function setVoiceAutoSendAllowed(enabled:boolean):Promise<boolean> {
-  if (!enabled) { await chrome.storage.local.remove(VOICE_AUTOSEND_KEY); return false; }
+  if (!enabled) { await chrome.storage.local.remove(VOICE_AUTOSEND_KEY); await chrome.permissions.remove({permissions:["scripting"]}); return false; }
   const granted = await chrome.permissions.request({permissions:["scripting"],origins:["https://chatgpt.com/*"]});
   if (granted) await chrome.storage.local.set({[VOICE_AUTOSEND_KEY]:true});
   return granted;

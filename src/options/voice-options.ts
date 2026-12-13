@@ -3,7 +3,7 @@ import { DEFAULT_VOICE, normalizeVoicePreferences, VOICE_DESTINATIONS, VOICE_ENG
 import type { VoicePreferences } from "../lib/voice-settings.js";
 import { batchEndpoint, VoiceError, VOICE_CAPABILITIES } from "../lib/voice-providers.js";
 import type { BatchProviderId, VoiceSession } from "../lib/voice-providers.js";
-import { forgetDeviceVoiceConfig, normalizeDeviceVoiceConfig, readDeviceVoiceConfig, saveDeviceVoiceConfig, VOICE_DEVICE_KEY_PREFIX } from "../lib/voice-device-settings.js";
+import { forgetDeviceVoiceConfig, normalizeDeviceVoiceConfig, readDeviceVoiceConfig, saveDeviceVoiceConfig, voiceHostPattern, VOICE_DEVICE_KEY_PREFIX } from "../lib/voice-device-settings.js";
 import type { DeviceVoiceConfig } from "../lib/voice-device-settings.js";
 import { beginVoiceSession, providerTitle } from "../newtab/voice-widget.js";
 import { nativeVoiceAdapter } from "../lib/voice-native.js";
@@ -30,8 +30,8 @@ export function createPortableVoiceControls(i18n:I18n,initial:VoicePreferences|u
   const root=el("fieldset","voice-options");root.append(el("legend","",t("voiceSettings")));
   const enabled=checkbox(values.enabled),showMic=checkbox(values.showMic),autoAction=checkbox(values.autoAction),newTab=checkbox(values.newTab);
   const engine=select(VOICE_ENGINES.map(id=>[id,providerTitle(id)]),values.engine);
-  const language=input("text",values.language);
-  const destination=select(VOICE_DESTINATIONS.map(id=>[id,t("voiceDestination_"+id)]),values.destination);
+  const language=input("text",values.language);language.pattern="(?:browser|auto|[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,3})";
+  const destination=select(VOICE_DESTINATIONS.map(id=>[id,t("voiceDestination_"+(id).replaceAll("-","_"))]),values.destination);
   const silence=checkbox(values.silenceMs!==null),threshold=input("number",String(values.silenceMs??2500));threshold.min="1000";threshold.max="15000";threshold.step="250";
   const shortcut=select([["none",t("voiceShortcutNone")],["alt-shift-v","Alt + Shift + V"]],values.shortcut);
   const fallbackOptions: [string,string][]=[["",t("voiceShortcutNone")],...VOICE_ENGINES.map(id=>[id,providerTitle(id)] as [string,string])];
@@ -42,8 +42,8 @@ export function createPortableVoiceControls(i18n:I18n,initial:VoicePreferences|u
   const refresh=()=>{
     for(const control of controls)control.disabled=!enabled.checked;
     threshold.disabled=!enabled.checked||!silence.checked;
-    const id=engine.value as keyof typeof VOICE_CAPABILITIES;
-    privacy.textContent=t("voiceTransport_"+VOICE_CAPABILITIES[id].transport);
+    const id=normalizeVoicePreferences({engine:engine.value}).engine;
+    privacy.textContent=t("voiceTransport_"+(VOICE_CAPABILITIES[id].transport).replaceAll("-","_"));
   };
   const read=()=>normalizeVoicePreferences({enabled:enabled.checked,showMic:showMic.checked,engine:engine.value,language:language.value.trim(),destination:destination.value,silenceMs:silence.checked?Number(threshold.value):null,autoAction:autoAction.checked,shortcut:shortcut.value,newTab:newTab.checked,fallback:[fallback1.value,fallback2.value]});
   const signature=()=>JSON.stringify(read());
@@ -76,7 +76,7 @@ function deviceEditor(i18n:I18n,provider:BatchProviderId):HTMLElement {
       const config=stored??defaults[provider];endpoint.value=config.endpoint;model.value=config.model;protocol.value=config.protocol;secret.value="";
       secret.placeholder=stored?.apiKey?t("voiceKeySaved"):t("voiceKeyOptional");
       status.textContent=t(stored?"voiceEndpointAuthorized":"voiceEndpointNotAuthorized");
-    }catch{status.textContent=t("voiceError_invalid-endpoint");}finally{setBusy(false);}
+    }catch{status.textContent=t("voiceError_invalid_endpoint");}finally{setBusy(false);}
   };
   save.addEventListener("click",()=>{
     if(loading)return;
@@ -86,11 +86,11 @@ function deviceEditor(i18n:I18n,provider:BatchProviderId):HTMLElement {
         const value=normalizeDeviceVoiceConfig(provider,{endpoint:canonical,model:model.value,protocol:protocol.value,apiKey:secret.value||(stored?.endpoint===canonical?stored.apiKey:"")});
         if(!window.confirm(t("voiceEndpointConsent")+"\n"+canonical))return;
         setBusy(true);
-        const permitted=await chrome.permissions.request({origins:[new URL(canonical).origin+"/*"]});
+        const permitted=await chrome.permissions.request({origins:[voiceHostPattern(canonical)]});
         if(!permitted)throw new VoiceError("permission");
         await saveDeviceVoiceConfig(provider,value);
         await refresh();
-      }catch(error){status.textContent=t("voiceError_"+(error instanceof VoiceError?error.code:"service"));setBusy(false);}
+      }catch(error){status.textContent=t("voiceError_"+((error instanceof VoiceError?error.code:"service")).replaceAll("-","_"));setBusy(false);}
     };void run();
   });
   forget.addEventListener("click",()=>{
@@ -115,6 +115,7 @@ export function createDeviceVoiceOptions(i18n:I18n,preferences:VoicePreferences)
   revoke.addEventListener("click",()=>{revoke.disabled=true;void setVoiceAutoSendAllowed(false).then(refresh,refresh);});
   root.append(consent,revoke,status);refresh();
   const test=button(t("voiceTest")),stop=button(t("voiceStop")),cancel=button(t("cancel")),testStatus=el("p","voice-status");testStatus.setAttribute("role","status");
+  if(!preferences.enabled){test.disabled=true;stop.disabled=true;cancel.disabled=true;root.append(el("h3","",t("voiceTest")),test,stop,cancel);return root;}
   let session:VoiceSession|null=null,active=false,generation=0;
   const available=preferences.engine==="native"
     ?nativeVoiceAdapter(window as unknown as Parameters<typeof nativeVoiceAdapter>[0],()=>navigator.language).available()
@@ -128,8 +129,8 @@ export function createDeviceVoiceOptions(i18n:I18n,preferences:VoicePreferences)
       if(token!==generation||!root.isConnected)return;
       if(event.kind==="interim"){testStatus.textContent=event.text;return;}
       if(event.kind==="final"||event.kind==="error"||event.kind==="cancelled"){active=false;session=null;update();}
-      testStatus.textContent=event.kind==="final"?event.text:event.kind==="error"?t("voiceError_"+event.code):t("voiceState_"+event.kind);
-    },()=>token===generation&&root.isConnected).then(created=>{if(token!==generation||!active||!root.isConnected)created?.cancel();else session=created;},error=>{if(token!==generation)return;active=false;testStatus.textContent=t("voiceError_"+(error instanceof VoiceError?error.code:"service"));update();});
+      testStatus.textContent=event.kind==="final"?event.text:event.kind==="error"?t("voiceError_"+(event.code).replaceAll("-","_")):t("voiceState_"+event.kind);
+    },()=>token===generation&&root.isConnected).then(created=>{if(token!==generation||!active||!root.isConnected)created?.cancel();else session=created;},error=>{if(token!==generation)return;active=false;testStatus.textContent=t("voiceError_"+((error instanceof VoiceError?error.code:"service")).replaceAll("-","_"));update();});
   });
   stop.addEventListener("click",()=>session?.stop());cancel.addEventListener("click",cancelTest);
   const storageChanged=(changes:Record<string,chrome.storage.StorageChange>,area:string)=>{if(area==="local"&&(changes.startPageSettings||Object.keys(changes).some(key=>key.startsWith(VOICE_DEVICE_KEY_PREFIX))))cancelTest();};

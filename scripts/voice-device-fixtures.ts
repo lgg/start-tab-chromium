@@ -26,7 +26,7 @@ try {
   assert.equal(normalizeDeviceVoiceConfig("openai-compatible",{...remote,apiKey:undefined}).apiKey,"");
   assert.equal(normalizeDeviceVoiceConfig("openai-compatible",{...remote,protocol:"whisper-cpp"}).protocol,"openai");
   await saveDeviceVoiceConfig("whisper-local",local);
-  assert.deepEqual(checked,{origins:["http://localhost:8080/*"]});
+  assert.deepEqual(checked,{origins:["http://localhost/*"]});
   await saveDeviceVoiceConfig("openai-compatible",remote);
   assert.equal((await authorizedBatchConfig("whisper-local","auto")).credential,undefined);
   assert.equal((await authorizedBatchConfig("openai-compatible","ru")).credential?.apiKey,"test");

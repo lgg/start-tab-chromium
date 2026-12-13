@@ -935,12 +935,6 @@
   "voiceDestination_search": {
     "message": "Поиск"
   },
-  "voiceDestination_chatgpt-review": {
-    "message": "ChatGPT: проверка и вставка"
-  },
-  "voiceDestination_chatgpt-send": {
-    "message": "ChatGPT: автоотправка"
-  },
   "voiceDestination_copy": {
     "message": "Копировать текст"
   },
@@ -1067,15 +1061,6 @@
   "voiceFallbackNext": {
     "message": "Резерв при повторе"
   },
-  "voiceTransport_browser-service": {
-    "message": "Сервис браузера может отправлять аудио в Google."
-  },
-  "voiceTransport_loopback-server": {
-    "message": "Аудио отправляется только на локальный сервер loopback."
-  },
-  "voiceTransport_remote-server": {
-    "message": "Аудио покидает устройство; возможна оплата."
-  },
   "voiceState_idle": {
     "message": "Готово к записи"
   },
@@ -1127,9 +1112,6 @@
   "voiceError_permission": {
     "message": "Нет доступа к микрофону или адресу"
   },
-  "voiceError_no-speech": {
-    "message": "Итоговая речь не распознана"
-  },
   "voiceError_offline": {
     "message": "Сервис распознавания недоступен"
   },
@@ -1142,22 +1124,43 @@
   "voiceError_timeout": {
     "message": "Истекло время ожидания"
   },
-  "voiceError_invalid-endpoint": {
-    "message": "Некорректный адрес или модель"
-  },
-  "voiceError_not-authorized": {
-    "message": "Сначала настройте и разрешите адрес"
-  },
-  "voiceError_invalid-audio": {
-    "message": "Неподдерживаемое, пустое или слишком большое аудио"
-  },
   "voiceError_authentication": {
     "message": "Провайдер отклонил ключ"
   },
-  "voiceError_rate-limit": {
+  "voiceDestination_chatgpt_review": {
+    "message": "ChatGPT: проверка и вставка"
+  },
+  "voiceDestination_chatgpt_send": {
+    "message": "ChatGPT: автоотправка"
+  },
+  "voiceTransport_browser_service": {
+    "message": "Сервис браузера может отправлять аудио в Google."
+  },
+  "voiceTransport_loopback_server": {
+    "message": "Аудио отправляется только на локальный сервер loopback."
+  },
+  "voiceTransport_remote_server": {
+    "message": "Аудио покидает устройство; возможна оплата."
+  },
+  "voiceError_no_speech": {
+    "message": "Итоговая речь не распознана"
+  },
+  "voiceError_invalid_endpoint": {
+    "message": "Некорректный адрес или модель"
+  },
+  "voiceError_not_authorized": {
+    "message": "Сначала настройте и разрешите адрес"
+  },
+  "voiceError_invalid_audio": {
+    "message": "Неподдерживаемое, пустое или слишком большое аудио"
+  },
+  "voiceError_rate_limit": {
     "message": "Достигнут лимит провайдера"
   },
-  "voiceError_invalid-response": {
+  "voiceError_invalid_response": {
     "message": "Неожиданный ответ транскрипции"
+  },
+  "voiceCloudFallbackConsent": {
+    "message": "Резервный движок может передать новую запись внешнему сервису и использовать платный API. Продолжить?"
   }
 }

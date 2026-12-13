@@ -31,7 +31,7 @@ export async function beginVoiceSession(preferences:VoicePreferences,emit:(event
 }
 export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,form:HTMLFormElement,container:HTMLElement,context:BlockRenderContext):void {
   const preferences=resolveVoicePreferences(context.settings.voice,block.config.voice);
-  if (!preferences.enabled) return;
+  if (!preferences.enabled || !context.settings.startTab.enabled) return;
   const t=context.i18n.t;
   const mic=node("button","button button--secondary voice-mic","🎙");
   mic.type="button"; mic.title=t("voiceStart"); mic.setAttribute("aria-label",t("voiceStart"));
@@ -39,14 +39,14 @@ export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,fo
   mic.hidden=!preferences.showMic;
   const panel=node("div","voice-panel"); panel.hidden=true;
   const status=node("p","voice-status"); status.setAttribute("role","status"); status.setAttribute("aria-live","polite");
-  const provider=node("p","voice-provider",providerTitle(preferences.engine)+" · "+t("voiceTransport_"+VOICE_CAPABILITIES[preferences.engine].transport));
+  const provider=node("p","voice-provider",providerTitle(preferences.engine)+" · "+t("voiceTransport_"+(VOICE_CAPABILITIES[preferences.engine].transport).replaceAll("-","_")));
   const live=node("p","voice-interim"); live.setAttribute("aria-live","polite");
   const transcript=node("textarea","input voice-transcript"); transcript.rows=3; transcript.setAttribute("aria-label",t("voiceTranscript")); transcript.autocomplete="off";
   const controls=node("div","voice-actions");
   const start=node("button","button button--secondary",t("voiceStart"));
   const stop=node("button","button button--secondary",t("voiceStop"));
   const cancel=node("button","button button--secondary",t("cancel"));
-  const action=node("button","button button--primary",t("voiceDestination_"+preferences.destination));
+  const action=node("button","button button--primary",t("voiceDestination_"+(preferences.destination).replaceAll("-","_")));
   const copy=node("button","button button--secondary",t("voiceCopy"));
   for (const button of [start,stop,cancel,action,copy]) button.type="button";
   controls.append(start,stop,cancel,action,copy); panel.append(provider,status,live,transcript,controls);
@@ -63,9 +63,9 @@ export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,fo
     mic.setAttribute("aria-expanded",String(!panel.hidden));
     start.disabled=capturing()||next==="dispatching"||next==="sent";
     stop.disabled=next!=="listening";
-    cancel.disabled=next==="dispatching"||next==="sent";
+    cancel.disabled=false;
     action.disabled=next!=="ready"||!transcript.value.trim();
-    copy.disabled=!transcript.value.trim()||capturing();
+    copy.disabled=!transcript.value.trim()||capturing()||next==="dispatching";
     transcript.readOnly=capturing()||next==="dispatching"||next==="sent";
     start.textContent=t(next==="ready"?"voiceContinue":next==="error"?"voiceRetry":"voiceStart");
   };
@@ -79,12 +79,10 @@ export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,fo
   };
   const cancelOwned=()=>cancelCapture(true);
   const close=()=>{cancelCapture(true);panel.hidden=true;mic.setAttribute("aria-expanded","false");};
-  const selectFallback=(failed:VoiceProviderId):VoiceProviderId|undefined=>{
-    if(failed==="whisper-local")return preferences.fallback.find(id=>id==="whisper-local"&&!attempted.has(id));
-    return preferences.fallback.find(id=>id!=="openai-compatible"&&!attempted.has(id));
-  };
+  const selectFallback=()=>preferences.fallback.find(id=>!attempted.has(id));
   const startCapture=async()=>{
     if(disposed||capturing()||state==="dispatching"||state==="sent")return;
+    if(state==="error"&&currentEngine!==preferences.engine&&currentEngine!=="whisper-local"&&!window.confirm(t("voiceCloudFallbackConsent")))return;
     if(activeCapture&&activeCapture!==cancelOwned)activeCapture();
     activeCapture=cancelOwned;
     panel.hidden=false;
@@ -92,15 +90,15 @@ export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,fo
     confirmedText=transcript.value.trim();
     if(state!=="error"){attempted.clear();currentEngine=preferences.engine;}
     attempted.add(currentEngine);
-    provider.textContent=providerTitle(currentEngine)+" · "+t("voiceTransport_"+VOICE_CAPABILITIES[currentEngine].transport);
+    provider.textContent=providerTitle(currentEngine)+" · "+t("voiceTransport_"+(VOICE_CAPABILITIES[currentEngine].transport).replaceAll("-","_"));
     live.textContent=""; update("permission");
     const fail=(code:string)=>{
       if(!isCurrent(token))return;
       session=null; if(activeCapture===cancelOwned)activeCapture=null;
       live.textContent=""; transcript.value=confirmedText;
-      const fallback=selectFallback(currentEngine);
-      if(fallback){currentEngine=fallback;update("error",t("voiceError_"+code)+" · "+t("voiceFallbackNext")+": "+providerTitle(fallback));}
-      else {currentEngine=preferences.engine;update("error",t("voiceError_"+code));}
+      const fallback=selectFallback();
+      if(fallback){currentEngine=fallback;update("error",t("voiceError_"+(code).replaceAll("-","_"))+" · "+t("voiceFallbackNext")+": "+providerTitle(fallback));}
+      else {attempted.clear();currentEngine=preferences.engine;update("error",t("voiceError_"+(code).replaceAll("-","_")));}
     };
     const emit=(event:VoiceEvent)=>{
       if(!isCurrent(token))return;
@@ -154,9 +152,9 @@ export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,fo
     if(area!=="local"||disposed)return;
     const settings=changes.startPageSettings?.newValue;
     if(changes.startPageSettings){
-      const widget=settings?.layout?.blocks?.find((candidate:BlockInstance)=>candidate.id===block.id);
+      const widget=Array.isArray(settings?.layout?.blocks)?settings.layout.blocks.find((candidate:BlockInstance)=>candidate.id===block.id):undefined;
       if(!settings?.startTab?.enabled||!widget?.enabled||JSON.stringify(resolveVoicePreferences(settings.voice,widget.config?.voice))!==JSON.stringify(preferences)){
-        cancelCapture(true);panel.hidden=true;mic.hidden=true;mic.disabled=true;disposed=true;
+        dispose();panel.hidden=true;mic.hidden=true;mic.disabled=true;
       }
     }
     if(Object.keys(changes).some(key=>key.startsWith(VOICE_DEVICE_KEY_PREFIX)||key===VOICE_AUTOSEND_KEY))cancelCapture(true);
@@ -169,11 +167,12 @@ export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,fo
   if(preferences.shortcut!=="none")container.addEventListener("keydown",keydown);
   chrome.storage.onChanged.addListener(storageChanged);
   chrome.permissions.onRemoved.addListener(permissionRemoved);
-  context.registerCleanup(()=>{
+  const dispose=()=>{
     if(!disposed){disposed=true;cancelCapture(true);}
     chrome.storage.onChanged.removeListener(storageChanged);
     chrome.permissions.onRemoved.removeListener(permissionRemoved);
     container.removeEventListener("keydown",keydown);
-  });
+  };
+  context.registerCleanup(dispose);
   update("idle");
 }
