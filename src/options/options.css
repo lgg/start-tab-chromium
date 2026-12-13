@@ -491,3 +491,6 @@ body {
 .blocker-history li { overflow-wrap:anywhere; margin-block:.35rem; }
 .blocker-history dl { max-height:16rem; overflow:auto; }
 .blocker-history dt { font-weight:600; }
+
+.voice-options { display:grid; gap:.7rem; min-width:0; border:1px solid currentColor; border-radius:.75rem; padding:1rem; }
+.voice-device-options { display:grid; gap:.8rem; margin-top:1rem; min-width:0; }

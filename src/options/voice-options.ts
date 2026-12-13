@@ -1,0 +1,140 @@
+import type { I18n } from "../lib/i18n.js";
+import { DEFAULT_VOICE, normalizeVoicePreferences, VOICE_DESTINATIONS, VOICE_ENGINES } from "../lib/voice-settings.js";
+import type { VoicePreferences } from "../lib/voice-settings.js";
+import { batchEndpoint, VoiceError, VOICE_CAPABILITIES } from "../lib/voice-providers.js";
+import type { BatchProviderId, VoiceSession } from "../lib/voice-providers.js";
+import { forgetDeviceVoiceConfig, normalizeDeviceVoiceConfig, readDeviceVoiceConfig, saveDeviceVoiceConfig, VOICE_DEVICE_KEY_PREFIX } from "../lib/voice-device-settings.js";
+import type { DeviceVoiceConfig } from "../lib/voice-device-settings.js";
+import { beginVoiceSession, providerTitle } from "../newtab/voice-widget.js";
+import { nativeVoiceAdapter } from "../lib/voice-native.js";
+import { batchVoiceAdapter } from "../lib/voice-batch-capture.js";
+import { setVoiceAutoSendAllowed, voiceAutoSendAllowed } from "../newtab/voice-destinations.js";
+
+function el<K extends keyof HTMLElementTagNameMap>(tag:K,cls="",text=""):HTMLElementTagNameMap[K] {
+  const node=document.createElement(tag);node.className=cls;node.textContent=text;return node;
+}
+function button(text:string):HTMLButtonElement {const node=el("button","button button--secondary",text);node.type="button";return node;}
+function field(label:string,control:HTMLElement,description=""):HTMLElement {
+  const node=el("label","option-field");node.append(el("span","option-field__label",label),control);
+  if(description)node.append(el("span","option-field__description",description));return node;
+}
+function input(type:string,value:string):HTMLInputElement {const node=el("input","input");node.type=type;node.value=value;node.autocomplete="off";return node;}
+function checkbox(checked:boolean):HTMLInputElement {const node=input("checkbox","");node.checked=checked;return node;}
+function select(values:readonly (readonly [string,string])[],value:string):HTMLSelectElement {
+  const node=el("select","select");
+  for(const [id,title] of values){const option=el("option","",title);option.value=id;option.selected=id===value;node.append(option);}
+  return node;
+}
+export function createPortableVoiceControls(i18n:I18n,initial:VoicePreferences|undefined) {
+  const t=i18n.t, values=normalizeVoicePreferences(initial);
+  const root=el("fieldset","voice-options");root.append(el("legend","",t("voiceSettings")));
+  const enabled=checkbox(values.enabled),showMic=checkbox(values.showMic),autoAction=checkbox(values.autoAction),newTab=checkbox(values.newTab);
+  const engine=select(VOICE_ENGINES.map(id=>[id,providerTitle(id)]),values.engine);
+  const language=input("text",values.language);
+  const destination=select(VOICE_DESTINATIONS.map(id=>[id,t("voiceDestination_"+id)]),values.destination);
+  const silence=checkbox(values.silenceMs!==null),threshold=input("number",String(values.silenceMs??2500));threshold.min="1000";threshold.max="15000";threshold.step="250";
+  const shortcut=select([["none",t("voiceShortcutNone")],["alt-shift-v","Alt + Shift + V"]],values.shortcut);
+  const fallbackOptions: [string,string][]=[["",t("voiceShortcutNone")],...VOICE_ENGINES.map(id=>[id,providerTitle(id)] as [string,string])];
+  const fallback1=select(fallbackOptions,values.fallback[0]??""),fallback2=select(fallbackOptions,values.fallback[1]??"");
+  const privacy=el("p","option-field__description");
+  const reset=button(t("voiceReset"));
+  const controls=[showMic,engine,language,destination,silence,threshold,autoAction,shortcut,newTab,fallback1,fallback2];
+  const refresh=()=>{
+    for(const control of controls)control.disabled=!enabled.checked;
+    threshold.disabled=!enabled.checked||!silence.checked;
+    const id=engine.value as keyof typeof VOICE_CAPABILITIES;
+    privacy.textContent=t("voiceTransport_"+VOICE_CAPABILITIES[id].transport);
+  };
+  const read=()=>normalizeVoicePreferences({enabled:enabled.checked,showMic:showMic.checked,engine:engine.value,language:language.value.trim(),destination:destination.value,silenceMs:silence.checked?Number(threshold.value):null,autoAction:autoAction.checked,shortcut:shortcut.value,newTab:newTab.checked,fallback:[fallback1.value,fallback2.value]});
+  const signature=()=>JSON.stringify(read());
+  reset.addEventListener("click",()=>{
+    const d=DEFAULT_VOICE;enabled.checked=d.enabled;showMic.checked=d.showMic;engine.value=d.engine;language.value=d.language;destination.value=d.destination;silence.checked=false;threshold.value="2500";autoAction.checked=d.autoAction;shortcut.value=d.shortcut;newTab.checked=d.newTab;fallback1.value=fallback2.value="";refresh();root.dispatchEvent(new Event("input",{bubbles:true}));
+  });
+  enabled.addEventListener("change",refresh);engine.addEventListener("change",refresh);silence.addEventListener("change",refresh);
+  root.append(field(t("voiceEnabled"),enabled,t("voiceEnabledNote")),field(t("voiceShowMic"),showMic),field(t("voiceEngine"),engine),privacy,field(t("voiceLanguage"),language,t("voiceLanguageNote")),field(t("voiceDestination"),destination),field(t("voiceSilence"),silence),field(t("voiceSilenceMs"),threshold),field(t("voiceAutoAction"),autoAction,t("voiceAutoActionNote")),field(t("voiceShortcut"),shortcut),field(t("voiceNewTab"),newTab),field(t("voiceFallbackFirst"),fallback1,t("voiceFallbackNote")),field(t("voiceFallbackSecond"),fallback2),reset);
+  refresh();
+  return {root,read,signature};
+}
+const defaults:Record<BatchProviderId,DeviceVoiceConfig>={
+  "whisper-local":{endpoint:"http://127.0.0.1:8080/inference",model:"",protocol:"whisper-cpp",apiKey:""},
+  "openai-compatible":{endpoint:"https://api.openai.com/v1/audio/transcriptions",model:"whisper-1",protocol:"openai",apiKey:""},
+};
+function deviceEditor(i18n:I18n,provider:BatchProviderId):HTMLElement {
+  const t=i18n.t,root=el("fieldset","voice-options");
+  root.append(el("legend","",providerTitle(provider)));
+  const endpoint=input("url",defaults[provider].endpoint),model=input("text",defaults[provider].model),secret=input("password","");
+  const protocol=select(provider==="whisper-local"?[["whisper-cpp","whisper.cpp"],["openai","OpenAI-compatible"]]:[["openai","OpenAI-compatible"]],defaults[provider].protocol);
+  const status=el("p","option-field__description");status.setAttribute("role","status");
+  const save=button(t("voiceAuthorizeEndpoint")),forget=button(t("voiceForgetEndpoint"));
+  let stored:DeviceVoiceConfig|null=null,loading=true;
+  const setBusy=(busy:boolean)=>{loading=busy;for(const control of [endpoint,model,secret,protocol,save,forget])control.disabled=busy;};
+  const refresh=async()=>{
+    setBusy(true);
+    try{
+      stored=await readDeviceVoiceConfig(provider);
+      if(!root.isConnected)return;
+      const config=stored??defaults[provider];endpoint.value=config.endpoint;model.value=config.model;protocol.value=config.protocol;secret.value="";
+      secret.placeholder=stored?.apiKey?t("voiceKeySaved"):t("voiceKeyOptional");
+      status.textContent=t(stored?"voiceEndpointAuthorized":"voiceEndpointNotAuthorized");
+    }catch{status.textContent=t("voiceError_invalid-endpoint");}finally{setBusy(false);}
+  };
+  save.addEventListener("click",()=>{
+    if(loading)return;
+    const run=async()=>{
+      try{
+        const canonical=batchEndpoint(provider,endpoint.value.trim()).href;
+        const value=normalizeDeviceVoiceConfig(provider,{endpoint:canonical,model:model.value,protocol:protocol.value,apiKey:secret.value||(stored?.endpoint===canonical?stored.apiKey:"")});
+        if(!window.confirm(t("voiceEndpointConsent")+"\n"+canonical))return;
+        setBusy(true);
+        const permitted=await chrome.permissions.request({origins:[new URL(canonical).origin+"/*"]});
+        if(!permitted)throw new VoiceError("permission");
+        await saveDeviceVoiceConfig(provider,value);
+        await refresh();
+      }catch(error){status.textContent=t("voiceError_"+(error instanceof VoiceError?error.code:"service"));setBusy(false);}
+    };void run();
+  });
+  forget.addEventListener("click",()=>{
+    if(loading)return;setBusy(true);
+    void forgetDeviceVoiceConfig(provider).then(refresh,()=>{status.textContent=t("voiceError_service");setBusy(false);});
+  });
+  root.append(field(t("voiceEndpoint"),endpoint),field(t("voiceProtocol"),protocol),field(t("voiceModel"),model),field(t("voiceApiKey"),secret,t("voiceLocalSecretNote")),status,save,forget);
+  if(provider==="openai-compatible"){
+    const preset=button("Groq · whisper-large-v3-turbo");
+    preset.addEventListener("click",()=>{endpoint.value="https://api.groq.com/openai/v1/audio/transcriptions";model.value="whisper-large-v3-turbo";protocol.value="openai";secret.value="";});
+    root.append(preset);
+  }
+  queueMicrotask(()=>void refresh());
+  return root;
+}
+export function createDeviceVoiceOptions(i18n:I18n,preferences:VoicePreferences):HTMLElement {
+  const t=i18n.t,root=el("div","voice-device-options");
+  root.append(el("h3","",t("voiceDeviceSettings")),el("p","option-field__description",t("voiceDeviceSettingsNote")),deviceEditor(i18n,"whisper-local"),deviceEditor(i18n,"openai-compatible"));
+  const consent=button(t("voiceAllowAutoSend")),revoke=button(t("voiceRevokeAutoSend")),status=el("p","option-field__description");status.setAttribute("role","status");
+  const refresh=()=>void voiceAutoSendAllowed().then(allowed=>{consent.disabled=allowed;revoke.disabled=!allowed;status.textContent=t(allowed?"voiceAutoSendAllowed":"voiceAutoSendNotAllowed");},()=>{status.textContent=t("voiceError_service");});
+  consent.addEventListener("click",()=>{if(!window.confirm(t("voiceAutoSendConsent")))return;consent.disabled=true;void setVoiceAutoSendAllowed(true).then(refresh,refresh);});
+  revoke.addEventListener("click",()=>{revoke.disabled=true;void setVoiceAutoSendAllowed(false).then(refresh,refresh);});
+  root.append(consent,revoke,status);refresh();
+  const test=button(t("voiceTest")),stop=button(t("voiceStop")),cancel=button(t("cancel")),testStatus=el("p","voice-status");testStatus.setAttribute("role","status");
+  let session:VoiceSession|null=null,active=false,generation=0;
+  const available=preferences.engine==="native"
+    ?nativeVoiceAdapter(window as unknown as Parameters<typeof nativeVoiceAdapter>[0],()=>navigator.language).available()
+    :batchVoiceAdapter(preferences.engine,{mediaDevices:navigator.mediaDevices,Recorder:globalThis.MediaRecorder,AudioContext:globalThis.AudioContext}).available();
+  const update=()=>{test.disabled=!preferences.enabled||!available||active;stop.disabled=!active;cancel.disabled=!active;};
+  const cancelTest=()=>{generation++;active=false;const old=session;session=null;old?.cancel();testStatus.textContent=t("voiceState_cancelled");update();};
+  testStatus.textContent=t(available?"voiceAvailable":"voiceUnavailable");
+  test.addEventListener("click",()=>{
+    if(active||!preferences.enabled||!available)return;active=true;const token=++generation;update();
+    void beginVoiceSession(preferences,event=>{
+      if(token!==generation||!root.isConnected)return;
+      if(event.kind==="interim"){testStatus.textContent=event.text;return;}
+      if(event.kind==="final"||event.kind==="error"||event.kind==="cancelled"){active=false;session=null;update();}
+      testStatus.textContent=event.kind==="final"?event.text:event.kind==="error"?t("voiceError_"+event.code):t("voiceState_"+event.kind);
+    },()=>token===generation&&root.isConnected).then(created=>{if(token!==generation||!active||!root.isConnected)created?.cancel();else session=created;},error=>{if(token!==generation)return;active=false;testStatus.textContent=t("voiceError_"+(error instanceof VoiceError?error.code:"service"));update();});
+  });
+  stop.addEventListener("click",()=>session?.stop());cancel.addEventListener("click",cancelTest);
+  const storageChanged=(changes:Record<string,chrome.storage.StorageChange>,area:string)=>{if(area==="local"&&(changes.startPageSettings||Object.keys(changes).some(key=>key.startsWith(VOICE_DEVICE_KEY_PREFIX))))cancelTest();};
+  const observer=new MutationObserver(()=>{if(!root.isConnected){cancelTest();observer.disconnect();window.removeEventListener("pagehide",cancelTest);chrome.storage.onChanged.removeListener(storageChanged);}});
+  queueMicrotask(()=>{if(root.isConnected){observer.observe(document.body,{childList:true,subtree:true});window.addEventListener("pagehide",cancelTest,{once:true});chrome.storage.onChanged.addListener(storageChanged);}});
+  root.append(el("h3","",t("voiceTest")),test,stop,cancel,testStatus);update();
+  return root;
+}
