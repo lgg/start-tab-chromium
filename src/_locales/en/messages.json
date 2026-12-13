@@ -1825,5 +1825,14 @@
   },
   "voiceCloudFallbackConsent": {
     "message": "The fallback engine may send a new recording to an external service and incur API charges. Continue?"
+  },
+  "voiceManualStop": {
+    "message": "Manual stop"
+  },
+  "voiceCompletionMode": {
+    "message": "Completion mode"
+  },
+  "voiceFallbackCustom": {
+    "message": "Custom fallback order"
   }
 }

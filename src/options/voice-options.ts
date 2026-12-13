@@ -79,7 +79,7 @@ function deviceEditor(i18n:I18n,provider:BatchProviderId):HTMLElement {
     }catch{status.textContent=t("voiceError_invalid_endpoint");}finally{setBusy(false);}
   };
   save.addEventListener("click",()=>{
-    if(loading)return;
+    if(loading||!root.isConnected)return;
     const run=async()=>{
       try{
         const canonical=batchEndpoint(provider,endpoint.value.trim()).href;
@@ -94,7 +94,7 @@ function deviceEditor(i18n:I18n,provider:BatchProviderId):HTMLElement {
     };void run();
   });
   forget.addEventListener("click",()=>{
-    if(loading)return;setBusy(true);
+    if(loading||!root.isConnected)return;setBusy(true);
     void forgetDeviceVoiceConfig(provider).then(refresh,()=>{status.textContent=t("voiceError_service");setBusy(false);});
   });
   root.append(field(t("voiceEndpoint"),endpoint),field(t("voiceProtocol"),protocol),field(t("voiceModel"),model),field(t("voiceApiKey"),secret,t("voiceLocalSecretNote")),status,save,forget);
@@ -110,9 +110,9 @@ export function createDeviceVoiceOptions(i18n:I18n,preferences:VoicePreferences)
   const t=i18n.t,root=el("div","voice-device-options");
   root.append(el("h3","",t("voiceDeviceSettings")),el("p","option-field__description",t("voiceDeviceSettingsNote")),deviceEditor(i18n,"whisper-local"),deviceEditor(i18n,"openai-compatible"));
   const consent=button(t("voiceAllowAutoSend")),revoke=button(t("voiceRevokeAutoSend")),status=el("p","option-field__description");status.setAttribute("role","status");
-  const refresh=()=>void voiceAutoSendAllowed().then(allowed=>{consent.disabled=allowed;revoke.disabled=!allowed;status.textContent=t(allowed?"voiceAutoSendAllowed":"voiceAutoSendNotAllowed");},()=>{status.textContent=t("voiceError_service");});
-  consent.addEventListener("click",()=>{if(!window.confirm(t("voiceAutoSendConsent")))return;consent.disabled=true;void setVoiceAutoSendAllowed(true).then(refresh,refresh);});
-  revoke.addEventListener("click",()=>{revoke.disabled=true;void setVoiceAutoSendAllowed(false).then(refresh,refresh);});
+  const refresh=()=>void voiceAutoSendAllowed().then(allowed=>{consent.disabled=!preferences.enabled||allowed;revoke.disabled=!allowed;status.textContent=t(allowed?"voiceAutoSendAllowed":"voiceAutoSendNotAllowed");},()=>{status.textContent=t("voiceError_service");});
+  consent.addEventListener("click",()=>{if(!root.isConnected||consent.disabled)return;if(!window.confirm(t("voiceAutoSendConsent")))return;consent.disabled=true;void setVoiceAutoSendAllowed(true).then(refresh,refresh);});
+  revoke.addEventListener("click",()=>{if(!root.isConnected||revoke.disabled)return;revoke.disabled=true;void setVoiceAutoSendAllowed(false).then(refresh,refresh);});
   root.append(consent,revoke,status);refresh();
   const test=button(t("voiceTest")),stop=button(t("voiceStop")),cancel=button(t("cancel")),testStatus=el("p","voice-status");testStatus.setAttribute("role","status");
   if(!preferences.enabled){test.disabled=true;stop.disabled=true;cancel.disabled=true;root.append(el("h3","",t("voiceTest")),test,stop,cancel);return root;}
@@ -133,7 +133,7 @@ export function createDeviceVoiceOptions(i18n:I18n,preferences:VoicePreferences)
     },()=>token===generation&&root.isConnected).then(created=>{if(token!==generation||!active||!root.isConnected)created?.cancel();else session=created;},error=>{if(token!==generation)return;active=false;testStatus.textContent=t("voiceError_"+((error instanceof VoiceError?error.code:"service")).replaceAll("-","_"));update();});
   });
   stop.addEventListener("click",()=>session?.stop());cancel.addEventListener("click",cancelTest);
-  const storageChanged=(changes:Record<string,chrome.storage.StorageChange>,area:string)=>{if(area!=="local")return;if(changes.startPageSettings){invalidated=true;cancelTest();}else if(Object.keys(changes).some(key=>key.startsWith(VOICE_DEVICE_KEY_PREFIX)))cancelTest();};
+  const storageChanged=(changes:Record<string,chrome.storage.StorageChange>,area:string)=>{if(area!=="local")return;if(changes.startPageSettings){const next=changes.startPageSettings.newValue;if(next?.startTab?.enabled!==true||JSON.stringify(normalizeVoicePreferences(next.voice))!==JSON.stringify(preferences)){invalidated=true;consent.disabled=true;cancelTest();}}else if(Object.keys(changes).some(key=>key.startsWith(VOICE_DEVICE_KEY_PREFIX)))cancelTest();};
   const permissionRemoved=()=>cancelTest();
   const dispose=()=>{invalidated=true;cancelTest();observer.disconnect();window.removeEventListener("pagehide",dispose);chrome.storage.onChanged.removeListener(storageChanged);chrome.permissions.onRemoved.removeListener(permissionRemoved);};
   const observer=new MutationObserver(()=>{if(!root.isConnected)dispose();});

@@ -1,4 +1,4 @@
-import { pruneVoiceDrafts } from "./voice-widget.js";
+import { pruneVoiceDrafts, clearVoiceDrafts } from "./voice-widget.js";
 import { commitStorageMutationWithRevision } from "../lib/data-revision.js";
 import { getLocalePreference, loadI18n, type I18n, type LocalePreference } from "../lib/i18n.js";
 import { jsonContentEqual } from "../lib/json-content.js";
@@ -623,6 +623,7 @@ function dispose(): void {
   disposed = true;
   editor?.cancelPointer();
   clearRenderCleanups();
+  clearVoiceDrafts();
   renderScheduler.dispose();
   chrome.storage.onChanged.removeListener(handleStorageChange);
   window.removeEventListener(GATE_CHANGE_EVENT, handleGateChange);

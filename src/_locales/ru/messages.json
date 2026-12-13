@@ -1162,5 +1162,14 @@
   },
   "voiceCloudFallbackConsent": {
     "message": "Резервный движок может передать новую запись внешнему сервису и использовать платный API. Продолжить?"
+  },
+  "voiceManualStop": {
+    "message": "Ручная остановка"
+  },
+  "voiceCompletionMode": {
+    "message": "Режим завершения"
+  },
+  "voiceFallbackCustom": {
+    "message": "Свой порядок резервных движков"
   }
 }

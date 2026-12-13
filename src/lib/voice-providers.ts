@@ -10,14 +10,17 @@ export class VoiceError extends Error {
 }
 export interface VoiceCapabilities {
   interim: boolean;
+  recognitionMode: "streaming" | "batch";
+  permissions: readonly ("microphone"|"endpoint")[];
+  languageMode: "explicit" | "explicit-or-automatic";
   automaticLanguage: boolean;
   transport: "browser-service" | "loopback-server" | "remote-server";
   authentication: "none" | "optional";
 }
 export const VOICE_CAPABILITIES: Readonly<Record<VoiceProviderId, VoiceCapabilities>> = {
-  native: { interim: true, automaticLanguage: false, transport: "browser-service", authentication: "none" },
-  "whisper-local": { interim: false, automaticLanguage: true, transport: "loopback-server", authentication: "optional" },
-  "openai-compatible": { interim: false, automaticLanguage: true, transport: "remote-server", authentication: "optional" },
+  native: { interim: true, recognitionMode:"streaming",permissions:["microphone"],languageMode:"explicit",automaticLanguage: false, transport: "browser-service", authentication: "none" },
+  "whisper-local": { interim: false, recognitionMode:"batch",permissions:["microphone","endpoint"],languageMode:"explicit-or-automatic",automaticLanguage: true, transport: "loopback-server", authentication: "optional" },
+  "openai-compatible": { interim: false, recognitionMode:"batch",permissions:["microphone","endpoint"],languageMode:"explicit-or-automatic",automaticLanguage: true, transport: "remote-server", authentication: "optional" },
 };
 export type VoiceEvent =
   | { kind: "permission" }

@@ -13,6 +13,7 @@ type State = "idle"|"permission"|"listening"|"processing"|"ready"|"error"|"cance
 let activeCapture: (()=>void)|null = null;
 type VoiceDraft = { text:string; state:"ready"|"sent"; signature:string; detail?:string };
 const voiceDrafts=new Map<string,VoiceDraft>();
+export function clearVoiceDrafts():void {voiceDrafts.clear();}
 export function pruneVoiceDrafts(settings:BlockRenderContext["settings"]):void {
   for(const [id,draft] of voiceDrafts){
     const block=settings.layout.blocks.find(candidate=>candidate.id===id);
@@ -92,7 +93,7 @@ export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,fo
     update("cancelled");
   };
   const cancelOwned=()=>cancelCapture(true);
-  const close=()=>{voiceDrafts.delete(block.id);cancelCapture(true);panel.hidden=true;mic.setAttribute("aria-expanded","false");if(!mic.hidden)mic.focus();else form.querySelector("input")?.focus();};
+  const close=()=>{if(disposed||!form.isConnected)return;voiceDrafts.delete(block.id);cancelCapture(true);panel.hidden=true;mic.setAttribute("aria-expanded","false");if(!mic.hidden)mic.focus();else form.querySelector("input")?.focus();};
   const selectFallback=()=>preferences.fallback.find(id=>!attempted.has(id));
   const startCapture=async()=>{
     if(disposed||!form.isConnected||capturing()||state==="dispatching"||state==="sent")return;
@@ -177,11 +178,15 @@ export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,fo
   mic.addEventListener("click",toggle);start.addEventListener("click",()=>void startCapture());stop.addEventListener("click",()=>session?.stop());cancel.addEventListener("click",close);
   transcript.addEventListener("input",()=>{confirmedText=transcript.value;if(state==="ready")update("ready");});
   action.addEventListener("click",()=>void dispatch());
-  copy.addEventListener("click",()=>{void navigator.clipboard.writeText(transcript.value).then(()=>{if(!disposed)status.textContent=t("voiceDispatch_copied");},()=>{if(!disposed)status.textContent=t("voiceDispatch_manual");});});
+  copy.addEventListener("click",()=>{
+    if(disposed||!form.isConnected||copy.disabled)return;
+    const token=generation;
+    void navigator.clipboard.writeText(transcript.value).then(()=>{if(isCurrent(token))status.textContent=t("voiceDispatch_copied");},()=>{if(isCurrent(token))status.textContent=t("voiceDispatch_manual");});
+  });
   if(preferences.shortcut!=="none")container.addEventListener("keydown",keydown);
   chrome.storage.onChanged.addListener(storageChanged);
   chrome.permissions.onRemoved.addListener(permissionRemoved);
-  const pageHide=()=>{voiceDrafts.clear();dispose(false);};
+  const pageHide=()=>{clearVoiceDrafts();dispose(false);};
   const dispose=(preserve:boolean)=>{
     if(disposed)return;
     if(preserve && transcript.value.trim()){

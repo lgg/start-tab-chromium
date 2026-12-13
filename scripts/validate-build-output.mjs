@@ -62,7 +62,9 @@ for (const file of [
   assert.equal(await exists(file), true, `${variant} build is missing ${file}`);
 }
 
+assert.equal(manifest.permissions?.includes("scripting"),false,"Dictation must not require scripting on installation");
 if (fullLike) {
+  assert.ok(manifest.optional_permissions?.includes("scripting"),"Full profiles allow explicit ChatGPT confirmation");
   assert.equal(manifest.chrome_url_overrides?.newtab, "newtab.html", "Full profiles must own the new tab page");
   assert.ok(manifest.permissions?.includes("history"), "Full profiles require history for the Recent History block");
   for (const file of ["newtab.js", "newtab.html", "newtab.css", "newtab-gate.js"]) {
@@ -81,6 +83,7 @@ if (fullLike) {
   assert.ok(gateSource.includes("open-native-new-tab"), "newtab-gate.js must delegate native-tab creation");
   assert.doesNotMatch(gateSource, /startTabNativeNewTabBypass|chrome:\/\/new-tab-page|chrome-search:\/\/local-ntp/, "newtab-gate.js must not mutate bypass state or navigate tabs directly");
 } else {
+  assert.equal(manifest.optional_permissions?.includes("scripting")??false,false,"Blocker-only omits dictation scripting permission");
   assert.equal(manifest.chrome_url_overrides, undefined, "Blocker-only build must omit the new-tab override");
   assert.equal(manifest.permissions?.includes("history"), false, "Blocker-only build must omit the unused history permission");
   for (const file of ["newtab.js", "newtab.html", "newtab.css", "newtab-gate.js"]) {

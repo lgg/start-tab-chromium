@@ -75,6 +75,7 @@ export async function submitChatGPTOnce(url:string,prompt:string,signal:AbortSig
       if (location.pathname!=="/" && !/^\/(?:c|uc)\/[a-zA-Z0-9-]+\/?$/.test(location.pathname)) return "unconfirmed";
       if (current.status==="loading") continue;
       const result = await chrome.scripting.executeScript({target:{tabId:tab.id},func:observedChatGPTPrompt,args:[prompt]});
+      if (signal.aborted) return "unconfirmed";
       if (result.some(entry=>entry.result===true)) return "submitted";
     } catch { return "unconfirmed"; }
   }

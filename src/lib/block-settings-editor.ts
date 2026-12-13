@@ -1,4 +1,4 @@
-import { normalizeVoiceOverrides, VOICE_ENGINES, VOICE_DESTINATIONS } from "./voice-settings.js";
+import { normalizeVoiceOverrides, VOICE_ENGINES, VOICE_DESTINATIONS, VOICE_SHORTCUTS } from "./voice-settings.js";
 import type { I18n } from "./i18n.js";
 import { parseNumberField } from "./form-panel-cache.js";
 import { focusExistingSettingsDialog, nextSettingsDialogTitleId, protectSettingsDialogDraft } from "./settings-dialog-guard.js";
@@ -277,13 +277,36 @@ function configFields(
       const providers = providersEditor(i18n, block.config.providers, syncProviderOptions);
       const placeholder = textInput(block.config.placeholder);
       const existing = block.config.voice;
-      const voiceEnabled = selectInput(existing?.enabled === undefined ? "inherit" : String(existing.enabled), [["inherit", i18n.t("voiceInherit")], ["true", i18n.t("enabled")], ["false", i18n.t("disabled")]]);
+      const inherit = ["inherit",i18n.t("voiceInherit")] as [string,string];
+      const boolOverride = (value: boolean | undefined) => selectInput(value===undefined?"inherit":String(value), [inherit,["true",i18n.t("enabled")],["false",i18n.t("disabled")]]);
+      const readBool = (control:HTMLSelectElement) => control.value==="inherit"?undefined:control.value==="true";
+      const voiceEnabled = boolOverride(existing?.enabled);
+      const voiceMic = boolOverride(existing?.showMic);
+      const voiceAuto = boolOverride(existing?.autoAction);
+      const voiceNewTab = boolOverride(existing?.newTab);
+      const voiceLanguage = textInput(existing?.language??"");
+      voiceLanguage.placeholder=i18n.t("voiceInherit");
+      voiceLanguage.pattern="(?:browser|auto|[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,3})";
+      const voiceShortcut = selectInput(existing?.shortcut??"inherit",[inherit,...VOICE_SHORTCUTS.map(id=>[id,id==="none"?i18n.t("voiceShortcutNone"):"Alt + Shift + V"] as [string,string])]);
+      const voiceSilence = selectInput(existing?.silenceMs===undefined?"inherit":existing.silenceMs===null?"manual":"silence",[inherit,["manual",i18n.t("voiceManualStop")],["silence",i18n.t("voiceSilence")]]);
+      const voiceThreshold = numberInput(existing?.silenceMs??2500,{min:1000,max:15000});
+      const syncSilence=()=>{voiceThreshold.disabled=voiceSilence.value!=="silence";};
+      voiceSilence.addEventListener("change",syncSilence);syncSilence();
+      const fallbackChoices=[["",i18n.t("voiceShortcutNone")],...VOICE_ENGINES.map(id=>[id,id])] as [string,string][];
+      const voiceFallbackMode=selectInput(existing?.fallback===undefined?"inherit":"custom",[inherit,["custom",i18n.t("voiceFallbackCustom")]]);
+      const voiceFallbackFirst=selectInput(existing?.fallback?.[0]??"",fallbackChoices);
+      const voiceFallbackSecond=selectInput(existing?.fallback?.[1]??"",fallbackChoices);
+      const syncFallback=()=>{voiceFallbackFirst.disabled=voiceFallbackSecond.disabled=voiceFallbackMode.value!=="custom";};
+      voiceFallbackMode.addEventListener("change",syncFallback);syncFallback();
       const voiceEngine = selectInput(existing?.engine ?? "inherit", [["inherit", i18n.t("voiceInherit")], ...VOICE_ENGINES.map(id => [id, id] as [string,string])]);
       const voiceDestination = selectInput(existing?.destination ?? "inherit", [["inherit", i18n.t("voiceInherit")], ...VOICE_DESTINATIONS.map(id => [id, i18n.t("voiceDestination_"+(id).replaceAll("-","_"))] as [string,string])]);
       return {
-        fields: [field(i18n.t("searchProvider"), provider), field(i18n.t("searchPlaceholderLabel"), placeholder), field(i18n.t("searchProviders"), providers.root, { wide: true }), field(i18n.t("voiceEnabled"), voiceEnabled), field(i18n.t("voiceEngine"), voiceEngine), field(i18n.t("voiceDestination"), voiceDestination)],
+        fields: [field(i18n.t("searchProvider"), provider), field(i18n.t("searchPlaceholderLabel"), placeholder), field(i18n.t("searchProviders"), providers.root, { wide: true }), field(i18n.t("voiceEnabled"), voiceEnabled), field(i18n.t("voiceEngine"), voiceEngine), field(i18n.t("voiceDestination"), voiceDestination), field(i18n.t("voiceShowMic"),voiceMic),field(i18n.t("voiceLanguage"),voiceLanguage),field(i18n.t("voiceShortcut"),voiceShortcut),field(i18n.t("voiceCompletionMode"),voiceSilence),field(i18n.t("voiceSilenceMs"),voiceThreshold),field(i18n.t("voiceAutoAction"),voiceAuto),field(i18n.t("voiceNewTab"),voiceNewTab),field(i18n.t("voiceFallbackCustom"),voiceFallbackMode),field(i18n.t("voiceFallbackFirst"),voiceFallbackFirst),field(i18n.t("voiceFallbackSecond"),voiceFallbackSecond)],
         read: () => {
-          const voice = normalizeVoiceOverrides({ ...existing, enabled: voiceEnabled.value === "inherit" ? undefined : voiceEnabled.value === "true", engine: voiceEngine.value, destination: voiceDestination.value });
+          const voice = normalizeVoiceOverrides({enabled:readBool(voiceEnabled),showMic:readBool(voiceMic),engine:voiceEngine.value,destination:voiceDestination.value,
+            language:voiceLanguage.value.trim(),shortcut:voiceShortcut.value,autoAction:readBool(voiceAuto),newTab:readBool(voiceNewTab),
+            silenceMs:voiceSilence.value==="inherit"?undefined:voiceSilence.value==="manual"?null:Number(voiceThreshold.value),
+            fallback:voiceFallbackMode.value==="custom"?[voiceFallbackFirst.value,voiceFallbackSecond.value]:undefined});
           return { type: block.type, provider: provider.value, providers: providers.read(), placeholder: placeholder.value, ...(Object.keys(voice).length ? {voice} : {}) };
         },
       };
