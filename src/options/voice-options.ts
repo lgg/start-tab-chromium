@@ -101,6 +101,7 @@ function deviceEditor(i18n:I18n,provider:BatchProviderId):HTMLElement {
     preset.addEventListener("click",()=>{endpoint.value="https://api.groq.com/openai/v1/audio/transcriptions";model.value="whisper-large-v3-turbo";protocol.value="openai";secret.value="";});
     root.append(preset);
   }
+  setBusy(true);
   queueMicrotask(()=>void refresh());
   return root;
 }

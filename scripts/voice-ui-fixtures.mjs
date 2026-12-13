@@ -338,7 +338,7 @@ try{
   control.state[remote]={endpoint:"https://api.example.test/v1/audio/transcriptions",model:"example",protocol:"openai",apiKey:"previous-test-key"};
   const optionPanel=createDeviceVoiceOptions(i18n,settings.voice);document.body.append(optionPanel);
   const [,remoteEditor]=optionPanel.querySelectorAll("fieldset");
-  await until(()=>!button(remoteEditor,"voiceAuthorizeEndpoint").disabled);
+  await until(()=>remoteEditor.textContent.includes("voiceEndpointAuthorized")&&!button(remoteEditor,"voiceAuthorizeEndpoint").disabled,"stored remote endpoint loaded");
   assert.equal(option(remoteEditor,"voiceEndpoint").value,control.state[remote].endpoint);
   assert.equal(option(remoteEditor,"voiceModel").value,"example");
   const priorRemote=structuredClone(control.state[remote]);
@@ -453,8 +453,9 @@ try{
       mic(failing).click();await until(()=>state(failing)==="error");
       assert.match(status(failing),/voiceError_service/);
       const opts=createDeviceVoiceOptions(i18n,normalizeVoicePreferences({enabled:true,engine:"openai-compatible"}));document.body.append(opts);
-      button(opts,"voiceCheckSetup").click();await until(()=>opts.textContent.includes("voiceError_service"));
-      button(opts,"voiceTest").click();await until(()=>opts.textContent.includes("voiceError_service")&&!button(opts,"voiceTest").disabled);
+      const testStatus=one(opts,".voice-status");
+      button(opts,"voiceCheckSetup").click();await until(()=>testStatus.textContent==="voiceError_service"&&!button(opts,"voiceCheckSetup").disabled,"failed readiness check settled");
+      button(opts,"voiceTest").click();await until(()=>testStatus.textContent==="voiceError_service"&&!button(opts,"voiceTest").disabled,"failed recording setup settled");
       opts.remove();await delay();
     } finally {chrome.permissions.contains=contains;failing.dispose();}
   }finally{Reflect.deleteProperty(globalThis,"MediaRecorder");Reflect.deleteProperty(navigator,"mediaDevices");}
