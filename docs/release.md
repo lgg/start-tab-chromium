@@ -1,10 +1,10 @@
-# Release Notes — Start Tab 3.1.1
+# Release Notes — Start Tab 3.2.0
 
-## Next feature release (planned 3.2.0; not published)
+## Changes in 3.2.0 (development candidate; not published)
 
 Issue #316 adds opt-in Search dictation, provider configuration, explicit destination actions and device-local authorization. See [voice dictation](voice-dictation.md) for implementation and verification status. Existing v3.1.1 release evidence below remains historical; do not publish a new tag until the documented acceptance gates pass.
 
-## Release Scope
+## Previous release scope
 
 Start Tab 3.1.1 is a patch release packaging the verified coverage improvements and small internal refactorings on top of 3.1.0's scheduled blocking, one-time access and detailed local history. Full and blocker-only ZIP distributions are published via [GitHub Releases](https://github.com/lgg/start-tab-chromium/releases); the Google-enabled profile requires a real OAuth client and is built separately. This is not a Chrome Web Store release.
 

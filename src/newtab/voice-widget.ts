@@ -172,7 +172,9 @@ export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,fo
     chrome.storage.onChanged.removeListener(storageChanged);
     chrome.permissions.onRemoved.removeListener(permissionRemoved);
     container.removeEventListener("keydown",keydown);
+    window.removeEventListener("pagehide",dispose);
   };
+  window.addEventListener("pagehide",dispose,{once:true});
   context.registerCleanup(dispose);
   update("idle");
 }
