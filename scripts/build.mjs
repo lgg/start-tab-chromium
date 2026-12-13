@@ -81,6 +81,7 @@ async function copyStaticAssets() {
   const manifest = JSON.parse(await staticOutputWriter.readOne(source("manifest.json"), "utf8"));
   if (blockerOnly) {
     delete manifest.chrome_url_overrides;
+    delete manifest.optional_permissions;
     manifest.permissions = (manifest.permissions ?? []).filter((permission) => permission !== "history");
   }
   if (googleEnabled) {

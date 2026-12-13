@@ -173,3 +173,5 @@ import "./voice-provider-fixtures.js";
 import "./voice-settings-fixtures.js";
 
 import "./voice-device-fixtures.js";
+
+import "./voice-destination-fixtures.js";
