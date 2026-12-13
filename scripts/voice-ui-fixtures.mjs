@@ -400,6 +400,59 @@ try{
   const editPlain=editBlockInstance(explicit,i18n,undefined,false);
   submit(one(one(document,"dialog[open]"),"form"));
   assert.equal((await editPlain).config.voice,undefined);
+
+  // Pending permission and clipboard callbacks must respect cancellation.
+  const interrupted=mount();
+  mic(interrupted).click();assert.equal(state(interrupted),"permission");
+  button(panel(interrupted),"cancel").click();
+  await delay();assert.equal(state(interrupted),"cancelled");
+  assert.equal(panel(interrupted).hidden,true);
+  interrupted.dispose();
+  const stale=mount();await start(stale);await finish(stale,"stale copy");
+  const clip=navigator.clipboard,write=clip.writeText;
+  let resolveCopy,rejectCopy;
+  try {
+    clip.writeText=()=>new Promise(resolve=>{resolveCopy=resolve;});
+    button(panel(stale),"voiceCopy").click();
+    button(panel(stale),"cancel").click();resolveCopy();await delay();
+    assert.equal(status(stale),"voiceState_cancelled");
+    await start(stale);await finish(stale,"stale rejection");
+    clip.writeText=()=>new Promise((_,reject)=>{rejectCopy=reject;});
+    button(panel(stale),"voiceCopy").click();
+    button(panel(stale),"cancel").click();rejectCopy(Error("clipboard unavailable"));await delay();
+    assert.equal(status(stale),"voiceState_cancelled");
+  }finally{clip.writeText=write;stale.dispose();}
+  // A local fallback needs no cloud consent; a native fallback with automatic
+  // language uses the browser locale rather than an unsupported auto tag.
+  const localFallback=mount({fallback:["whisper-local"]});
+  await start(localFallback);Recognition.current.error("network");
+  let localConfirm=0;window.confirm=()=>{localConfirm++;return false;};
+  button(panel(localFallback),"voiceRetry").click();
+  await until(()=>state(localFallback)==="error"&&!status(localFallback).includes("voiceFallbackNext"));
+  assert.equal(localConfirm,0);localFallback.dispose();window.confirm=()=>true;
+  class MinimalRecorder {static isTypeSupported(){return true;}}
+  Object.defineProperty(globalThis,"MediaRecorder",{configurable:true,value:MinimalRecorder});
+  Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia:async()=>{throw Error("unexpected capture");}}});
+  try {
+    assert.equal(voiceEngineAvailable(normalizeVoicePreferences({enabled:true,engine:"whisper-local",silenceMs:2000})),typeof globalThis.AudioContext==="function");
+    const fallbackToNative=mount({engine:"whisper-local",language:"auto",fallback:["native"]});
+    mic(fallbackToNative).click();await until(()=>state(fallbackToNative)==="error");
+    assert.match(status(fallbackToNative),/voiceFallbackNext/);
+    button(panel(fallbackToNative),"voiceRetry").click();await until(()=>state(fallbackToNative)==="listening");
+    assert.equal(Recognition.current.lang,navigator.language);
+    button(panel(fallbackToNative),"cancel").click();fallbackToNative.dispose();
+    const failing=mount({engine:"openai-compatible"});
+    const contains=chrome.permissions.contains;
+    chrome.permissions.contains=async()=>{throw Error("permission service unavailable");};
+    try {
+      mic(failing).click();await until(()=>state(failing)==="error");
+      assert.match(status(failing),/voiceError_service/);
+      const opts=createDeviceVoiceOptions(i18n,normalizeVoicePreferences({enabled:true,engine:"openai-compatible"}));document.body.append(opts);
+      button(opts,"voiceCheckSetup").click();await until(()=>opts.textContent.includes("voiceError_service"));
+      button(opts,"voiceTest").click();await until(()=>opts.textContent.includes("voiceError_service")&&!button(opts,"voiceTest").disabled);
+      opts.remove();await delay();
+    } finally {chrome.permissions.contains=contains;failing.dispose();}
+  }finally{Reflect.deleteProperty(globalThis,"MediaRecorder");Reflect.deleteProperty(navigator,"mediaDevices");}
   console.log("Voice widget, settings, backup privacy and destination integration fixtures passed");
 }finally{
   for(const item of mounts)item.dispose();
