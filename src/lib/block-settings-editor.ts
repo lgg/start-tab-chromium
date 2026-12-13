@@ -220,6 +220,7 @@ function providersEditor(
 function configFields(
   block: BlockInstance,
   i18n: I18n,
+  voiceSupported: boolean,
 ): { fields: HTMLElement[]; read: () => BlockConfig } {
   switch (block.type) {
     case "dateTime": {
@@ -277,6 +278,10 @@ function configFields(
       const providers = providersEditor(i18n, block.config.providers, syncProviderOptions);
       const placeholder = textInput(block.config.placeholder);
       const existing = block.config.voice;
+      if(!voiceSupported)return {
+        fields:[field(i18n.t("searchProvider"),provider),field(i18n.t("searchPlaceholderLabel"),placeholder),field(i18n.t("searchProviders"),providers.root,{wide:true})],
+        read:()=>({type:block.type,provider:provider.value,providers:providers.read(),placeholder:placeholder.value,...(existing?{voice:existing}:{})}),
+      };
       const inherit = ["inherit",i18n.t("voiceInherit")] as [string,string];
       const boolOverride = (value: boolean | undefined) => selectInput(value===undefined?"inherit":String(value), [inherit,["true",i18n.t("enabled")],["false",i18n.t("disabled")]]);
       const readBool = (control:HTMLSelectElement) => control.value==="inherit"?undefined:control.value==="true";
@@ -373,7 +378,7 @@ function configFields(
   }
 }
 
-export async function editBlockInstance(block: BlockInstance, i18n: I18n, persist?: (candidate: BlockInstance) => Promise<void>): Promise<BlockInstance | null> {
+export async function editBlockInstance(block: BlockInstance, i18n: I18n, persist?: (candidate: BlockInstance) => Promise<void>, voiceSupported = true): Promise<BlockInstance | null> {
   if (focusExistingSettingsDialog()) return null;
   return new Promise<BlockInstance | null>((resolve) => {
     const result: DialogResult = { block: null };
@@ -401,7 +406,7 @@ export async function editBlockInstance(block: BlockInstance, i18n: I18n, persis
     const grid = element("div", "settings-grid");
     const titleInput = textInput(displayedTitle);
     const enabled = checkboxInput(block.enabled);
-    const configured = configFields(block, i18n);
+    const configured = configFields(block, i18n, voiceSupported);
     grid.append(field(i18n.t("instanceName"), titleInput, { wide: true }), field(i18n.t("blockEnabled"), enabled), ...configured.fields);
     const error = element("p", "form-error");
     error.hidden = true;

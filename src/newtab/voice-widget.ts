@@ -195,11 +195,11 @@ export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,fo
         voiceDrafts.delete(block.id);dispose(false);panel.hidden=true;mic.hidden=true;mic.disabled=true;
       }
     }
-    if(Object.keys(changes).some(key=>key.startsWith(VOICE_DEVICE_KEY_PREFIX)||key===VOICE_AUTOSEND_KEY))cancelCapture(true);
+    if(!disposed&&Object.keys(changes).some(key=>key.startsWith(VOICE_DEVICE_KEY_PREFIX)||key===VOICE_AUTOSEND_KEY)){voiceDrafts.delete(block.id);cancelCapture(true);}
   };
   const permissionRemoved=()=>{voiceDrafts.delete(block.id);cancelCapture(true);};
   mic.addEventListener("click",toggle);start.addEventListener("click",()=>void startCapture());stop.addEventListener("click",()=>session?.stop());cancel.addEventListener("click",close);
-  transcript.addEventListener("input",()=>{confirmedText=transcript.value;if(state==="ready")update("ready");});
+  transcript.addEventListener("input",()=>{if(disposed||!form.isConnected||transcript.readOnly)return;confirmedText=transcript.value;if(state==="ready")update("ready");});
   action.addEventListener("click",()=>void dispatch());
   copy.addEventListener("click",()=>{
     if(disposed||!form.isConnected||copy.disabled)return;

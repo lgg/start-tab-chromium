@@ -201,6 +201,15 @@ try{
   const saved=await dialogPromise;
   assert.deepEqual(saved.config.voice,{enabled:false,showMic:false,engine:"native",language:"ru-RU",silenceMs:3500,autoAction:true,shortcut:"alt-shift-v",newTab:false,fallback:["whisper-local"]});
 
+  const blockerOnlyDialogPromise=editBlockInstance(saved,i18n,undefined,false);
+  const blockerOnlyDialog=one(document,"dialog[open]");
+  assert.ok(!blockerOnlyDialog.textContent.includes("voiceEnabled"));
+  value(field(blockerOnlyDialog,"searchPlaceholderLabel"),"Updated text search");
+  submit(one(blockerOnlyDialog,"form"));
+  const blockerOnlySaved=await blockerOnlyDialogPromise;
+  assert.deepEqual(blockerOnlySaved.config.voice,saved.config.voice,"Blocker-only editing must preserve hidden portable voice settings");
+  assert.equal(blockerOnlySaved.config.placeholder,"Updated text search");
+
   // Confirmation checks only the intended tab, not arbitrary composers.
   permitted=true;
   assert.equal(await setVoiceAutoSendAllowed(true),true);

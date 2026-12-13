@@ -539,7 +539,7 @@ function blockActions(block: BlockInstance): HTMLElement {
   const edit = button(i18n.t("edit"), "button button--secondary");
   edit.addEventListener("click", () => runUiTask(async () => {
     await editBlockInstance(block, i18n, (edited) =>
-      persistEditor(() => updateBlockInstance(block.id, () => edited, block.updatedAt), i18n.t("instanceUpdated")));
+      persistEditor(() => updateBlockInstance(block.id, () => edited, block.updatedAt), i18n.t("instanceUpdated")), startTabPageAvailable);
   }));
   const toggle = button(i18n.t(block.enabled ? "disable" : "enable"), "button button--secondary");
   toggle.addEventListener("click", () => void runAction(async () => {
@@ -594,7 +594,7 @@ function renderBlocks(): HTMLElement {
   add.addEventListener("click", () => runUiTask(async () => {
     const created = createBlockInstanceDraft(settings, addSelect.value as BlockType);
     await editBlockInstance(created, i18n, (configured) =>
-      persistEditor(() => saveNewBlockInstance(configured), i18n.t("instanceAdded")));
+      persistEditor(() => saveNewBlockInstance(configured), i18n.t("instanceAdded")), startTabPageAvailable);
   }));
   addRow.append(addSelect, add);
   const list = element("div", "instance-list");
