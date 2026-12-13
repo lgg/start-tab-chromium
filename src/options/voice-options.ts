@@ -5,9 +5,7 @@ import { batchEndpoint, VoiceError, VOICE_CAPABILITIES } from "../lib/voice-prov
 import type { BatchProviderId, VoiceSession } from "../lib/voice-providers.js";
 import { forgetDeviceVoiceConfig, normalizeDeviceVoiceConfig, readDeviceVoiceConfig, saveDeviceVoiceConfig, voiceHostPattern, VOICE_DEVICE_KEY_PREFIX } from "../lib/voice-device-settings.js";
 import type { DeviceVoiceConfig } from "../lib/voice-device-settings.js";
-import { beginVoiceSession, providerTitle } from "../newtab/voice-widget.js";
-import { nativeVoiceAdapter } from "../lib/voice-native.js";
-import { batchVoiceAdapter } from "../lib/voice-batch-capture.js";
+import { beginVoiceSession, providerTitle, voiceEngineAvailable, checkVoiceReadiness } from "../newtab/voice-widget.js";
 import { setVoiceAutoSendAllowed, voiceAutoSendAllowed } from "../newtab/voice-destinations.js";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,cls="",text=""):HTMLElementTagNameMap[K] {
@@ -114,18 +112,27 @@ export function createDeviceVoiceOptions(i18n:I18n,preferences:VoicePreferences)
   consent.addEventListener("click",()=>{if(!root.isConnected||consent.disabled)return;if(!window.confirm(t("voiceAutoSendConsent")))return;consent.disabled=true;void setVoiceAutoSendAllowed(true).then(refresh,refresh);});
   revoke.addEventListener("click",()=>{if(!root.isConnected||revoke.disabled)return;revoke.disabled=true;void setVoiceAutoSendAllowed(false).then(refresh,refresh);});
   root.append(consent,revoke,status);refresh();
-  const test=button(t("voiceTest")),stop=button(t("voiceStop")),cancel=button(t("cancel")),testStatus=el("p","voice-status");testStatus.setAttribute("role","status");
-  if(!preferences.enabled){test.disabled=true;stop.disabled=true;cancel.disabled=true;root.append(el("h3","",t("voiceTest")),test,stop,cancel);return root;}
+  const test=button(t("voiceTest")),probe=button(t("voiceCheckSetup")),stop=button(t("voiceStop")),cancel=button(t("cancel")),testStatus=el("p","voice-status");testStatus.setAttribute("role","status");
+  if(!preferences.enabled){test.disabled=true;probe.disabled=true;stop.disabled=true;cancel.disabled=true;root.append(el("h3","",t("voiceTest")),probe,test,stop,cancel);return root;}
   let session:VoiceSession|null=null,active=false,generation=0,invalidated=false;
-  const available=preferences.engine==="native"
-    ?nativeVoiceAdapter(window as unknown as Parameters<typeof nativeVoiceAdapter>[0],()=>navigator.language).available()
-    :batchVoiceAdapter(preferences.engine,{mediaDevices:navigator.mediaDevices,Recorder:globalThis.MediaRecorder,AudioContext:globalThis.AudioContext}).available();
-  const update=()=>{test.disabled=invalidated||!preferences.enabled||!available||active;stop.disabled=!active;cancel.disabled=!active;};
-  const cancelTest=()=>{generation++;active=false;const old=session;session=null;old?.cancel();testStatus.textContent=t("voiceState_cancelled");update();};
+  const effective={...preferences,language:preferences.engine==="native"&&preferences.language==="auto"?"browser":preferences.language};
+  const available=voiceEngineAvailable(effective);
+  let checking=false;
+  const update=()=>{test.disabled=invalidated||!available||active||checking;probe.disabled=invalidated||active||checking;stop.disabled=!active;cancel.disabled=!active;};
+  const cancelTest=()=>{generation++;active=false;checking=false;const old=session;session=null;old?.cancel();testStatus.textContent=t("voiceState_cancelled");update();};
   testStatus.textContent=t(available?"voiceAvailable":"voiceUnavailable");
+  probe.addEventListener("click",()=>{
+    if(probe.disabled||!root.isConnected)return;
+    const token=++generation;checking=true;update();
+    void checkVoiceReadiness(effective).then(()=>{
+      if(token===generation&&root.isConnected)testStatus.textContent=t("voiceSetupReady");
+    },error=>{
+      if(token===generation&&root.isConnected)testStatus.textContent=t("voiceError_"+(error instanceof VoiceError?error.code:"service").replaceAll("-","_"));
+    }).finally(()=>{if(token===generation){checking=false;update();}});
+  });
   test.addEventListener("click",()=>{
-    if(invalidated||!root.isConnected||active||!preferences.enabled||!available)return;active=true;const token=++generation;update();
-    void beginVoiceSession(preferences,event=>{
+    if(test.disabled||!root.isConnected)return;active=true;const token=++generation;update();
+    void beginVoiceSession(effective,event=>{
       if(token!==generation||!root.isConnected)return;
       if(event.kind==="interim"){testStatus.textContent=event.text;return;}
       if(event.kind==="final"||event.kind==="error"||event.kind==="cancelled"){active=false;session=null;update();}
@@ -138,6 +145,6 @@ export function createDeviceVoiceOptions(i18n:I18n,preferences:VoicePreferences)
   const dispose=()=>{invalidated=true;cancelTest();observer.disconnect();window.removeEventListener("pagehide",dispose);chrome.storage.onChanged.removeListener(storageChanged);chrome.permissions.onRemoved.removeListener(permissionRemoved);};
   const observer=new MutationObserver(()=>{if(!root.isConnected)dispose();});
   queueMicrotask(()=>{if(root.isConnected){observer.observe(document.body,{childList:true,subtree:true});window.addEventListener("pagehide",dispose,{once:true});chrome.storage.onChanged.addListener(storageChanged);chrome.permissions.onRemoved.addListener(permissionRemoved);}});
-  root.append(el("h3","",t("voiceTest")),test,stop,cancel,testStatus);update();
+  root.append(el("h3","",t("voiceTest")),probe,test,stop,cancel,testStatus);update();
   return root;
 }

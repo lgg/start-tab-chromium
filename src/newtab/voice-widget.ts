@@ -28,17 +28,40 @@ export function providerTitle(id:VoiceProviderId):string {
 function node<K extends keyof HTMLElementTagNameMap>(tag:K,className:string,text=""):HTMLElementTagNameMap[K] {
   const element=document.createElement(tag); element.className=className; element.textContent=text; return element;
 }
-export async function beginVoiceSession(preferences:VoicePreferences,emit:(event:VoiceEvent)=>void,isCurrent:()=>boolean):Promise<VoiceSession|null> {
+function browserNativeAdapter(){
+  return nativeVoiceAdapter(window as unknown as Parameters<typeof nativeVoiceAdapter>[0],()=>navigator.language);
+}
+function browserBatchAdapter(engine:Exclude<VoiceProviderId,"native">){
+  return batchVoiceAdapter(engine,{mediaDevices:navigator.mediaDevices,Recorder:globalThis.MediaRecorder,AudioContext:globalThis.AudioContext});
+}
+export function voiceEngineAvailable(preferences:VoicePreferences):boolean {
+  return preferences.engine==="native"
+    ?browserNativeAdapter().available()
+    :browserBatchAdapter(preferences.engine).available()&&(preferences.silenceMs===null||typeof globalThis.AudioContext==="function");
+}
+type PreparedVoiceSession = (emit:(event:VoiceEvent)=>void)=>VoiceSession;
+/** Local-only configuration/permission check. It never requests microphone access or contacts an endpoint. */
+async function prepareVoiceSession(preferences:VoicePreferences):Promise<PreparedVoiceSession>{
   const {engine,language,silenceMs}=preferences;
-  if (!isCurrent()) return null;
-  if (engine==="native") {
-    const adapter=nativeVoiceAdapter(window as unknown as Parameters<typeof nativeVoiceAdapter>[0],()=>navigator.language);
-    return adapter.start({language,silenceMs},emit);
+  if(!preferences.enabled)throw new VoiceError("cancelled");
+  if(!voiceEngineAvailable(preferences))throw new VoiceError("unsupported");
+  if(engine==="native"){
+    if(language==="auto")throw new VoiceError("unsupported");
+    const adapter=browserNativeAdapter();
+    return emit=>adapter.start({language,silenceMs},emit);
   }
   const authorized=await authorizedBatchConfig(engine,language==="browser"?navigator.language:language);
-  if (!isCurrent()) return null;
-  const adapter=batchVoiceAdapter(engine,{mediaDevices:navigator.mediaDevices,Recorder:globalThis.MediaRecorder,AudioContext:globalThis.AudioContext});
-  return adapter.start({...authorized.config,grant:authorized.grant,credential:authorized.credential,silenceMs},emit);
+  const adapter=browserBatchAdapter(engine);
+  return emit=>adapter.start({...authorized.config,grant:authorized.grant,credential:authorized.credential,silenceMs},emit);
+}
+export async function checkVoiceReadiness(preferences:VoicePreferences):Promise<void>{
+  await prepareVoiceSession(preferences);
+}
+export async function beginVoiceSession(preferences:VoicePreferences,emit:(event:VoiceEvent)=>void,isCurrent:()=>boolean):Promise<VoiceSession|null> {
+  if(!isCurrent())return null;
+  const start=await prepareVoiceSession(preferences);
+  if(!isCurrent())return null;
+  return start(emit);
 }
 export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,form:HTMLFormElement,container:HTMLElement,context:BlockRenderContext):void {
   const preferences=resolveVoicePreferences(context.settings.voice,block.config.voice);

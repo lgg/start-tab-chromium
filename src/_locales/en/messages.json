@@ -1834,5 +1834,11 @@
   },
   "voiceFallbackCustom": {
     "message": "Custom fallback order"
+  },
+  "voiceCheckSetup": {
+    "message": "Check configuration (no recording)"
+  },
+  "voiceSetupReady": {
+    "message": "API and device configuration available. Use a test recording to verify the microphone and transcription service."
   }
 }
