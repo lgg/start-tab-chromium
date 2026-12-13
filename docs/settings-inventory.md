@@ -78,3 +78,7 @@ Transient UI state, open dialogs, pointer-drag sessions, DOM state, intervals, e
 - 5,000 blocked sites; 1,000 block instances; 1,000 custom themes.
 - 10,000 local tasks per instance, 500 characters per task title, and 200,000 characters per note.
 - See [platform limits](../src/lib/platform-limits.ts) for the authoritative values. Provider quotas can be lower than these local limits.
+
+## Voice dictation (development)
+
+Optional global voice preferences and Search-instance overrides use Start Page settings. Local keys prefixed `startTabVoiceDevice:` and `startTabVoiceAutoSend` are excluded from backup/sync. Audio, intermediate and final transcripts are not persisted by the feature. See [voice dictation](voice-dictation.md).

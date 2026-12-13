@@ -26,3 +26,5 @@ The [project README](../README.md) is the product overview and installation entr
 Historical paths remain in place to preserve existing links and regression-test references. Current instructions take precedence over superseded descriptions. Track new work in [GitHub Issues](https://github.com/lgg/start-tab-chromium/issues), not by creating repeated generic audit reports.
 
 When changing product behavior, update the relevant maintained guide and its regression tests in the same PR. Do not mark manual acceptance as passed without recorded browser/profile/build evidence.
+
+- [Voice dictation — setup, architecture, privacy and QA](voice-dictation.md) (development branch)

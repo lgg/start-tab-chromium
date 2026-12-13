@@ -46,6 +46,10 @@ English / Russian interface. The version badge identifies the current source. In
 
 Most widgets support multiple independent instances with their own settings and data. Commands, recent history, browser pinned tabs and focus statistics are single-instance widgets. Timers, stopwatches and Pomodoro sessions persist across tabs and service-worker restarts. Timers and Pomodoro support optional completion notifications. Weather uses Open-Meteo; IP lookup supports configurable providers.
 
+### Voice dictation (development branch)
+
+Optional microphone support for Search widgets, using browser-native recognition, a configured local Whisper server or an explicitly authorized compatible remote API. Voice is off by default. See the [setup, privacy and acceptance guide](docs/voice-dictation.md). This branch is not yet a verified release.
+
 ### Website blocker
 
 - Block or unblock the current website from the extension popup, or manage the complete blocklist in Options.

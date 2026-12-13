@@ -56,7 +56,7 @@ export function createPortableVoiceControls(i18n:I18n,initial:VoicePreferences|u
   return {root,read,signature};
 }
 const defaults:Record<BatchProviderId,DeviceVoiceConfig>={
-  "whisper-local":{endpoint:"http://127.0.0.1:8080/inference",model:"",protocol:"whisper-cpp",apiKey:""},
+  "whisper-local":{endpoint:"http://127.0.0.1:8081/inference",model:"",protocol:"whisper-cpp",apiKey:""},
   "openai-compatible":{endpoint:"https://api.openai.com/v1/audio/transcriptions",model:"whisper-1",protocol:"openai",apiKey:""},
 };
 function deviceEditor(i18n:I18n,provider:BatchProviderId):HTMLElement {

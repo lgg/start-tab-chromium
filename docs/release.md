@@ -1,5 +1,9 @@
 # Release Notes — Start Tab 3.1.1
 
+## Next feature release (planned 3.2.0; not published)
+
+Issue #316 adds opt-in Search dictation, provider configuration, explicit destination actions and device-local authorization. See [voice dictation](voice-dictation.md) for implementation and verification status. Existing v3.1.1 release evidence below remains historical; do not publish a new tag until the documented acceptance gates pass.
+
 ## Release Scope
 
 Start Tab 3.1.1 is a patch release packaging the verified coverage improvements and small internal refactorings on top of 3.1.0's scheduled blocking, one-time access and detailed local history. Full and blocker-only ZIP distributions are published via [GitHub Releases](https://github.com/lgg/start-tab-chromium/releases); the Google-enabled profile requires a real OAuth client and is built separately. This is not a Chrome Web Store release.
@@ -159,6 +163,7 @@ Minimum release gates:
 - `tabs`: inspect/reload the active tab, render browser pinned tabs, and handle native-new-tab fallback behavior.
 - `history`: render the Recent History block in full Start Tab builds only.
 - `identity`: included only in Google-enabled builds for Calendar and Drive authorization.
+- Optional `scripting` (full profiles only): explicitly authorized read-only observation of the exact ChatGPT tab created for auto-send; not requested at installation. Device endpoint authorization remains required even with existing host access.
 - `<all_urls>`: apply configured navigation blocking and support configurable HTTP(S) IP/weather endpoints and other enabled network integrations.
 
 Do not add permissions without an implemented feature and an updated rationale.
