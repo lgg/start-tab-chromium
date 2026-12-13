@@ -1,3 +1,4 @@
+import type { VoicePreferences, VoiceOverrides } from "./voice-settings.js";
 export const START_PAGE_SCHEMA_VERSION = 4 as const;
 export const BLOCK_INSTANCE_SCHEMA_VERSION = 1 as const;
 export const RUNTIME_SCHEMA_VERSION = 2 as const;
@@ -86,6 +87,7 @@ export interface LinksBlockConfig {
 }
 
 export interface SearchBlockConfig {
+  voice?: VoiceOverrides;
   type: "search";
   provider: SearchProviderId;
   providers: SearchProvider[];
@@ -356,6 +358,7 @@ export interface LayoutSettings {
 }
 
 export interface StartPageSettings {
+  voice?: VoicePreferences;
   schemaVersion: typeof START_PAGE_SCHEMA_VERSION;
   updatedAt: number;
   startTab: {
