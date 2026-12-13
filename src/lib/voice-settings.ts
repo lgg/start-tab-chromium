@@ -1,3 +1,4 @@
+import type { I18n } from "./i18n.js";
 import type { VoiceProviderId } from "./voice-providers.js";
 export type VoiceDestination = "search" | "chatgpt-review" | "chatgpt-send" | "copy";
 export type VoiceShortcut = "none" | "alt-shift-v";
@@ -56,4 +57,14 @@ export function resolveVoicePreferences(global: unknown, overrides: unknown): Vo
   if(!effective.showMic && effective.shortcut==="none")effective.showMic=true;
   effective.fallback = effective.fallback.filter(id=>id!==effective.engine);
   return effective;
+}
+
+/** Explicit catalog keys keep all destination labels statically verifiable. */
+export function voiceDestinationLabel(i18n: I18n, destination: VoiceDestination): string {
+  return {
+    search: i18n.t("voiceDestination_search"),
+    "chatgpt-review": i18n.t("voiceDestination_chatgpt_review"),
+    "chatgpt-send": i18n.t("voiceDestination_chatgpt_send"),
+    copy: i18n.t("voiceDestination_copy"),
+  }[destination];
 }

@@ -5,7 +5,7 @@ import type { VoiceEvent, VoiceSession, VoiceProviderId } from "../lib/voice-pro
 import { nativeVoiceAdapter } from "../lib/voice-native.js";
 import { batchVoiceAdapter } from "../lib/voice-batch-capture.js";
 import { authorizedBatchConfig, VOICE_DEVICE_KEY_PREFIX } from "../lib/voice-device-settings.js";
-import { resolveVoicePreferences } from "../lib/voice-settings.js";
+import { resolveVoicePreferences, voiceDestinationLabel } from "../lib/voice-settings.js";
 import type { VoicePreferences } from "../lib/voice-settings.js";
 import { browserVoiceDestination, dispatchVoiceText, VOICE_AUTOSEND_KEY } from "./voice-destinations.js";
 
@@ -84,7 +84,7 @@ export function mountVoiceWidget(block:Extract<BlockInstance,{type:"search"}>,fo
   const start=node("button","button button--secondary",t("voiceStart"));
   const stop=node("button","button button--secondary",t("voiceStop"));
   const cancel=node("button","button button--secondary",t("cancel"));
-  const action=node("button","button button--primary",t("voiceDestination_"+(preferences.destination).replaceAll("-","_")));
+  const action=node("button","button button--primary",voiceDestinationLabel(context.i18n, preferences.destination));
   const copy=node("button","button button--secondary",t("voiceCopy"));
   for (const button of [start,stop,cancel,action,copy]) button.type="button";
   controls.append(start,stop,cancel,action,copy); panel.append(provider,status,live,transcript,controls);

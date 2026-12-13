@@ -1,5 +1,5 @@
 import type { I18n } from "../lib/i18n.js";
-import { DEFAULT_VOICE, normalizeVoicePreferences, VOICE_DESTINATIONS, VOICE_ENGINES } from "../lib/voice-settings.js";
+import { DEFAULT_VOICE, voiceDestinationLabel, normalizeVoicePreferences, VOICE_DESTINATIONS, VOICE_ENGINES } from "../lib/voice-settings.js";
 import type { VoicePreferences } from "../lib/voice-settings.js";
 import { batchEndpoint, VoiceError, VOICE_CAPABILITIES } from "../lib/voice-providers.js";
 import type { BatchProviderId, VoiceSession } from "../lib/voice-providers.js";
@@ -29,7 +29,7 @@ export function createPortableVoiceControls(i18n:I18n,initial:VoicePreferences|u
   const enabled=checkbox(values.enabled),showMic=checkbox(values.showMic),autoAction=checkbox(values.autoAction),newTab=checkbox(values.newTab);
   const engine=select(VOICE_ENGINES.map(id=>[id,providerTitle(id)]),values.engine);
   const language=input("text",values.language);language.pattern="(?:browser|auto|[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,3})";language.required=true;
-  const destination=select(VOICE_DESTINATIONS.map(id=>[id,t("voiceDestination_"+(id).replaceAll("-","_"))]),values.destination);
+  const destination=select(VOICE_DESTINATIONS.map(id=>[id,voiceDestinationLabel(i18n, id)]),values.destination);
   const silence=checkbox(values.silenceMs!==null),threshold=input("number",String(values.silenceMs??2500));threshold.min="1000";threshold.max="15000";threshold.step="1";
   const shortcut=select([["none",t("voiceShortcutNone")],["alt-shift-v","Alt + Shift + V"]],values.shortcut);
   const fallbackOptions: [string,string][]=[["",t("voiceShortcutNone")],...VOICE_ENGINES.map(id=>[id,providerTitle(id)] as [string,string])];

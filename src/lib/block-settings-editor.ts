@@ -1,4 +1,4 @@
-import { normalizeVoiceOverrides, VOICE_ENGINES, VOICE_DESTINATIONS, VOICE_SHORTCUTS } from "./voice-settings.js";
+import { voiceDestinationLabel, normalizeVoiceOverrides, VOICE_ENGINES, VOICE_DESTINATIONS, VOICE_SHORTCUTS } from "./voice-settings.js";
 import type { I18n } from "./i18n.js";
 import { parseNumberField } from "./form-panel-cache.js";
 import { focusExistingSettingsDialog, nextSettingsDialogTitleId, protectSettingsDialogDraft } from "./settings-dialog-guard.js";
@@ -304,7 +304,7 @@ function configFields(
       const syncFallback=()=>{voiceFallbackFirst.disabled=voiceFallbackSecond.disabled=voiceFallbackMode.value!=="custom";};
       voiceFallbackMode.addEventListener("change",syncFallback);syncFallback();
       const voiceEngine = selectInput(existing?.engine ?? "inherit", [["inherit", i18n.t("voiceInherit")], ...VOICE_ENGINES.map(id => [id, id] as [string,string])]);
-      const voiceDestination = selectInput(existing?.destination ?? "inherit", [["inherit", i18n.t("voiceInherit")], ...VOICE_DESTINATIONS.map(id => [id, i18n.t("voiceDestination_"+(id).replaceAll("-","_"))] as [string,string])]);
+      const voiceDestination = selectInput(existing?.destination ?? "inherit", [["inherit", i18n.t("voiceInherit")], ...VOICE_DESTINATIONS.map(id => [id, voiceDestinationLabel(i18n, id)] as [string,string])]);
       return {
         fields: [field(i18n.t("searchProvider"), provider), field(i18n.t("searchPlaceholderLabel"), placeholder), field(i18n.t("searchProviders"), providers.root, { wide: true }), field(i18n.t("voiceEnabled"), voiceEnabled), field(i18n.t("voiceEngine"), voiceEngine), field(i18n.t("voiceDestination"), voiceDestination), field(i18n.t("voiceShowMic"),voiceMic),field(i18n.t("voiceLanguage"),voiceLanguage),field(i18n.t("voiceShortcut"),voiceShortcut),field(i18n.t("voiceCompletionMode"),voiceSilence),field(i18n.t("voiceSilenceMs"),voiceThreshold),field(i18n.t("voiceAutoAction"),voiceAuto),field(i18n.t("voiceNewTab"),voiceNewTab),field(i18n.t("voiceFallbackCustom"),voiceFallbackMode),field(i18n.t("voiceFallbackFirst"),voiceFallbackFirst),field(i18n.t("voiceFallbackSecond"),voiceFallbackSecond)],
         read: () => {
