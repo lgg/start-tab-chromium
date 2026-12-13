@@ -1,6 +1,6 @@
-# Voice dictation (development — Issue #316)
+# Voice dictation — v3.2.0 (Issue #316)
 
-Voice is opt-in in the full and Google-enabled Start Tab profiles. Existing text search remains independent. This guide describes the feature branch; release acceptance is not yet complete.
+Voice is opt-in in the full and Google-enabled Start Tab profiles. Existing text search remains independent. The feature is available in [v3.2.0](https://github.com/lgg/start-tab-chromium/releases/tag/v3.2.0). Automated CI and release packaging passed; real microphone and local Whisper acceptance remain open.
 
 ## Enable and use
 
@@ -72,20 +72,27 @@ Portable settings are optional additions to existing Start Page schema 4 and per
 
 The adapter contract and transport are in src/lib/voice-providers.ts; native recognition in voice-native.ts; batch microphone capture in voice-batch-capture.ts; portable/device settings in voice-settings.ts and voice-device-settings.ts; UI and routing in src/newtab/voice-widget.ts and voice-destinations.ts. Device testing and configuration live in src/options/voice-options.ts. The feature does not use remotely hosted executable code.
 
-Acceptance: run the existing local npm test, typecheck, coverage and all build profiles on the exact branch. Run real new-tab mic permission/grant/deny, native and localhost transcription, cancellation, all destinations, permission removal, disabled equivalence, multi-widget and restore/sync checks. Validate no audio or secret in backups and blocker-only does not expose voice. Keep the existing coverage gates (100% executable lines/statements/functions, ≥99.2% branches). Do not publish or mark Issue #316 complete until these checks and the final approved runner CI pass.
+Acceptance: run the existing local npm test, typecheck, coverage and all build profiles on the exact branch. Run real new-tab mic permission/grant/deny, native and localhost transcription, cancellation, all destinations, permission removal, disabled equivalence, multi-widget and restore/sync checks. Validate no audio or secret in backups and blocker-only does not expose voice. Keep the existing coverage gates (100% executable lines/statements/functions, ≥99.2% branches). Do not mark Issue #316 complete until the remaining live acceptance checks pass. The published v3.2.0 has passed the approved runner CI and release packaging; publication does not establish real microphone or Whisper acceptance.
 
 ## Быстрый старт
 
 Настройки → General → голосовая диктовка → включить и сохранить. По умолчанию используется Web Speech, ключ не требуется, язык берётся из браузера. Нажмите микрофон у поиска, остановите запись, проверьте текст. Режим ChatGPT Review копирует текст и открывает чистый чат: вставьте его вручную. Автоотправка отдельно разрешается и может оставить запрос в истории браузера. Для локального Whisper запустите whisper-server на свободном loopback-порту по инструкции выше, сохраните точный адрес в настройках устройства и выполните тест записи. Выключение общего переключателя отключает диктовку; забыть адрес/ключ и отозвать разрешение автоотправки можно отдельно.
 
-### Development verification checkpoint
+### Historical development verification checkpoint (before CI)
 
 On 2026-12-13, four isolated Node.js 22 fixture suites passed: provider transport and endpoint security, settings normalization, native/batch capture lifecycle, and device authorization. The copied TypeScript source and fixture Git blob hashes were compared against the branch (device fixture hash verified separately). Strict TypeScript compilation of the four core non-Chrome modules also passed. These tests use mock recognition, capture, network or browser storage, and are not the complete project test/coverage run. Full checkout was unavailable in the local execution sandbox (GitHub DNS resolution failed); GitHub connector editing remained available. No intermediate remote CI was launched. Actual extension microphone testing, a genuine Whisper server, UI/backup/build regression, full project typecheck and coverage, and final CI are still pending. The 3.2.0 metadata is staged only on the feature branch; master and the published release remain 3.1.1.
 
-### Integration checkpoint (second pass, 2026-12-13)
+### Historical integration checkpoint (second pass, before CI, 2026-12-13)
 
 - Fixed recorder stop/deadline races, stale Options capture after settings/permission changes, pagehide and render cleanup, independent fallback arrays, final transcript retention across ordinary rerenders, and at-most-once ChatGPT observation. Completed per-widget inheritance/overrides, explicit non-recording configuration checks, and blocker-only editing parity.
 - Seven isolated Node 22 fixture suites passed (provider, settings, device, capture, capture boundaries, destination routing, dispatch boundaries). The copied source/fixture blob hashes were checked against this branch. Raw V8 instrumentation of six isolated transpiled voice modules exercised 81/81 functions; this is NOT the full source-mapped c8 coverage gate. The four core non-Chrome modules passed strict TypeScript compilation. Destination fixtures used the verbatim search URL helper implementations; full-project dependency integration remains unverified.
 - A real loopback HTTP transport check sent exactly one synthetic WAV multipart request (Russian language, no authorization header) to a controlled test server. Its response was a mock, not Whisper transcription. The available browser host's ports 8080 and 8081 did not expose a verified Whisper server. Select a genuinely unused port; do not send audio to unrelated services.
 - Added and registered a dedicated jsdom integration suite for widget/Options lifecycle, settings, backup privacy, provider fallback, blocker-only editing and destination observation. Its execution, full project typecheck/build/test and full coverage remain pending: GitHub DNS and source archive access failed in the local sandbox, and jsdom/esbuild/c8/Chrome typings were unavailable. The local Chromium policy blocked extension/loopback acceptance; no policy bypass was attempted.
 - English/Russian merged message catalogs contain the same 90 voice-related keys. Package and manifest version are both 3.2.0 on this branch. No intermediate remote CI, merge or publication. The release gate is unchanged: full local suite and actual Chromium microphone and Whisper acceptance before the final approved runner CI. No claim of complete acceptance or released 3.2.0.
+
+### Final automated release checkpoint (2026-12-13)
+
+- [PR #317](https://github.com/lgg/start-tab-chromium/pull/317) merged to master at `bf9c9555697b061f438990eaf61059e917937c77` after [CI 49105690774](https://github.com/lgg/start-tab-chromium/actions/runs/49105690774) passed all 110 steps on head `de96cc1cc50606481acfdc88e4a2880eda9e9884`.
+- Full executable coverage: 15,725/15,725 lines and statements (100%), 1,119/1,119 functions (100%), 7,652/7,707 branches (99.28%). Typecheck, integration fixtures and all three build profiles passed. No coverage thresholds were relaxed.
+- [Release workflow 49106091804](https://github.com/lgg/start-tab-chromium/actions/runs/49106091804) passed; tag v3.2.0 points to the merge commit. Full and blocker-only ZIPs and SHA256SUMS.txt are uploaded. Archive integrity and manifest version were checked in the release workflow.
+- Still required: install the released full extension on a permitted Chromium profile, verify native microphone recognition, run a genuine local Whisper server on an unused loopback port and verify transcription of actual speech; exercise actual extension destinations and disable/cancel. No real paid provider was tested. #316 remains open until live acceptance. The historical checkpoints above describe earlier states, not the current release status.

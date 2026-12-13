@@ -1,8 +1,14 @@
 # Release Notes — Start Tab 3.2.0
 
-## Changes in 3.2.0 (development candidate; not published)
+## Changes in 3.2.0 — published 2026-12-13
 
-Issue #316 adds opt-in Search dictation, provider configuration, explicit destination actions and device-local authorization. See [voice dictation](voice-dictation.md) for implementation and verification status. Existing v3.1.1 release evidence below remains historical; do not publish a new tag until the documented acceptance gates pass.
+Issue #316 adds opt-in Search dictation, provider configuration, explicit destination actions and device-local authorization. [v3.2.0 is published](https://github.com/lgg/start-tab-chromium/releases/tag/v3.2.0) at commit `bf9c9555697b061f438990eaf61059e917937c77`.
+
+- Native Web Speech, local Whisper server and OpenAI-compatible transcription, with explicit provider authorization and configurable fallback.
+- Per-widget overrides, editable final text, search, ChatGPT review/opt-in auto-send and clipboard routing.
+- Device-only credentials and consent; disabled by default; blocker-only profile unchanged in scope.
+- [CI 110/110](https://github.com/lgg/start-tab-chromium/actions/runs/49105690774): 15,725/15,725 lines and statements, 1,119/1,119 functions, 7,652/7,707 branches (99.28%); all three build profiles passed.
+- [Release packaging](https://github.com/lgg/start-tab-chromium/actions/runs/49106091804) verified both installable ZIPs and generated SHA256SUMS.txt. The real microphone and actual local Whisper transcription are still unverified; #316 stays open for live acceptance. See [voice dictation](voice-dictation.md).
 
 ## Previous release scope
 

@@ -48,7 +48,7 @@ Most widgets support multiple independent instances with their own settings and 
 
 ### Voice dictation (development branch)
 
-Optional microphone support for Search widgets, using browser-native recognition, a configured local Whisper server or an explicitly authorized compatible remote API. Voice is off by default. See the [setup, privacy and acceptance guide](docs/voice-dictation.md). This branch is not yet a verified release.
+Optional microphone support for Search widgets, using browser-native recognition, a configured local Whisper server or an explicitly authorized compatible remote API. Voice is off by default. See the [setup, privacy and acceptance guide](docs/voice-dictation.md). Available in [v3.2.0](https://github.com/lgg/start-tab-chromium/releases/tag/v3.2.0); automated validation passed, physical microphone and real local Whisper acceptance remain open.
 
 ### Website blocker
 
