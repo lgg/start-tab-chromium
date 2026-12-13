@@ -177,3 +177,5 @@ import "./voice-device-fixtures.js";
 import "./voice-destination-fixtures.js";
 
 await import("./voice-capture-fixtures.js");
+
+await import("./voice-boundary-fixtures.js");
