@@ -13,6 +13,7 @@ The [project README](../README.md) is the product overview and installation entr
 | [Manual QA](manual-qa.md) | Baseline and targeted regression checklists |
 | [Code coverage](code-coverage.md) | Automated test commands, thresholds and limitations |
 | [Settings inventory](settings-inventory.md) | Storage, data handling, backup coverage and conflicts |
+| [Voice dictation](voice-dictation.md) | Engine setup, destinations, device privacy and acceptance |
 | [Watch mode](watch-mode.md) | Local development and build recovery |
 | [Windows CI runner](self-hosted-runner.md) | CI events, toolchain, isolation and cleanup |
 
@@ -27,4 +28,3 @@ Historical paths remain in place to preserve existing links and regression-test 
 
 When changing product behavior, update the relevant maintained guide and its regression tests in the same PR. Do not mark manual acceptance as passed without recorded browser/profile/build evidence.
 
-- [Voice dictation — setup, architecture, privacy and QA](voice-dictation.md) (development branch)

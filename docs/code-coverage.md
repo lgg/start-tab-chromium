@@ -149,3 +149,7 @@ key, or same-stack token race should be revisited when an actual caller
 or supported runtime can produce it; otherwise retain the check.
 
 Final audit CI [46791130874](https://github.com/lgg/start-tab-chromium/actions/runs/46791130874) passed all 110 steps, including the new branch regression gate: 6,872 / 6,919 executable branches (99.32%), with all 14,682 executable lines/statements and 1,004 functions covered. The 47 remaining zero-hit ranges remain in the denominator. This verified source is included in the 3.1.1 patch release.
+
+## v3.2.0 verification — 2026-12-13
+
+[CI 49105690774](https://github.com/lgg/start-tab-chromium/actions/runs/49105690774) passed 110/110 steps: 15,725/15,725 executable lines and statements, 1,119/1,119 functions and 7,652/7,707 branches (99.28%). The gates remain unchanged. Voice provider, lifecycle, destination, privacy and UI fixtures are included. Typecheck and all three build profiles passed. [Release packaging](https://github.com/lgg/start-tab-chromium/actions/runs/49106091804) verified the two distributed ZIPs. Real microphone and Whisper acceptance remain open in [Issue #316](https://github.com/lgg/start-tab-chromium/issues/316).

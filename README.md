@@ -46,7 +46,7 @@ English / Russian interface. The version badge identifies the current source. In
 
 Most widgets support multiple independent instances with their own settings and data. Commands, recent history, browser pinned tabs and focus statistics are single-instance widgets. Timers, stopwatches and Pomodoro sessions persist across tabs and service-worker restarts. Timers and Pomodoro support optional completion notifications. Weather uses Open-Meteo; IP lookup supports configurable providers.
 
-### Voice dictation (development branch)
+### Voice dictation (v3.2.0)
 
 Optional microphone support for Search widgets, using browser-native recognition, a configured local Whisper server or an explicitly authorized compatible remote API. Voice is off by default. See the [setup, privacy and acceptance guide](docs/voice-dictation.md). Available in [v3.2.0](https://github.com/lgg/start-tab-chromium/releases/tag/v3.2.0); automated validation passed, physical microphone and real local Whisper acceptance remain open.
 
@@ -149,7 +149,7 @@ CI also checks the Google-enabled profile with a non-production validation ID. C
 
 ## Project status
 
-Version 3.1.1 incorporates the latest regression tests and small behavior-preserving refactorings from the coverage audit. Version 3.1.0 introduced scheduled website blocking, reason-gated one-time access, and detailed local blocker history. The latest full CI verified 100% executable line, statement and function coverage and 99.32% executable V8 branch coverage; the enforced branch minimum is 99.2%. Existing schema versions remain settings 4, runtime 2, backup 4, block instance 1 and theme 1; schedules and local history have their own versioned records.
+Version 3.2.0 adds optional voice dictation; version 3.1.1 incorporated regression tests and small behavior-preserving refactorings from the coverage audit. Version 3.1.0 introduced scheduled website blocking, reason-gated one-time access, and detailed local blocker history. [The latest full CI](https://github.com/lgg/start-tab-chromium/actions/runs/49105690774) verified 100% executable line, statement and function coverage and 99.28% executable V8 branch coverage; the enforced branch minimum is 99.2%. Existing schema versions remain settings 4, runtime 2, backup 4, block instance 1 and theme 1; schedules and local history have their own versioned records.
 
 Automated tests include UI fixtures with Chrome API doubles. Real browser behavior, Google OAuth and multi-device sync still require manual acceptance testing. GitHub ZIP releases are unpacked extension distributions, not store releases. See the [deployment guide](docs/deployment.md) for packaging and compatibility checks.
 
