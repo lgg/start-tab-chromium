@@ -264,6 +264,142 @@ try{
   await assert.rejects(submitChatGPTOnce("https://example.test/",prompt,signal),/cancelled/);
   await setVoiceAutoSendAllowed(false);assert.equal(await voiceAutoSendAllowed(),false);
   assert.ok(requested.some(request=>request.permissions?.includes("scripting")));
+
+  // Draft lifetime: all independent causes of invalidation, and a matching
+  // snapshot that must preserve a finalized transcript.
+  permitted=true;
+  const draftCase=async (change,retained=false)=>{
+    const item=mount();await start(item);await finish(item,"draft lifecycle");
+    item.dispose();
+    pruneVoiceDrafts(change(item.snapshot,item.block));
+    const restored=mount({},settings.voice,item.block);
+    assert.equal(transcript(restored).value,retained?"draft lifecycle":"");
+    restored.dispose();clearVoiceDrafts();
+  };
+  await draftCase(s=>({...s,startTab:{...s.startTab,enabled:false}}));
+  await draftCase(s=>({...s,layout:{...s.layout,blocks:[]}}));
+  await draftCase((s,b)=>({...s,layout:{...s.layout,blocks:[{...b,enabled:false}]}}));
+  await draftCase(s=>({...s,voice:{...s.voice,enabled:false}}));
+  await draftCase(s=>({...s,voice:{...s.voice,language:"fr-FR"}}));
+  await draftCase(s=>s,true);
+  let currentChecks=0;
+  assert.equal(await beginVoiceSession(settings.voice,()=>assert.fail("Stale start emitted"),()=>++currentChecks===1),null);
+  const lifecycle=mount({shortcut:"none"});
+  await start(lifecycle);
+  mic(lifecycle).click();await until(()=>state(lifecycle)==="error");
+  assert.match(status(lifecycle),/voiceError_no_speech/);
+  mic(lifecycle).click();await until(()=>state(lifecycle)==="listening");
+  Recognition.current.result("keyboard");
+  event(transcript(lifecycle),"input"); // read-only while recording
+  mic(lifecycle).click();await until(()=>state(lifecycle)==="ready");
+  value(transcript(lifecycle),"");assert.equal(button(panel(lifecycle),"voiceDestination_copy").disabled,true);
+  value(transcript(lifecycle),"copy retry");
+  copyFailure=true;button(panel(lifecycle),"voiceDestination_copy").click();
+  await until(()=>status(lifecycle)==="voiceDispatch_manual");
+  assert.equal(state(lifecycle),"ready");
+  copyFailure=false;button(panel(lifecycle),"voiceDestination_copy").click();await until(()=>state(lifecycle)==="sent");
+  mic(lifecycle).click();assert.equal(panel(lifecycle).hidden,true);
+  lifecycle.dispose();
+  const keys=mount();
+  const keyInput=one(keys.root,"input");
+  for(const mods of [{code:"KeyA",altKey:true,shiftKey:true},{code:"KeyV",shiftKey:true},{code:"KeyV",altKey:true},{code:"KeyV",altKey:true,shiftKey:true,ctrlKey:true},{code:"KeyV",altKey:true,shiftKey:true,metaKey:true},{code:"KeyV",altKey:true,shiftKey:true,repeat:true}]){
+    keyInput.dispatchEvent(new window.KeyboardEvent("keydown",{bubbles:true,...mods}));
+    assert.equal(panel(keys).hidden,true);
+  }
+  await start(keys);
+  chrome.storage.onChanged.emit({startPageSettings:{newValue:keys.snapshot}},"sync");
+  assert.equal(state(keys),"listening");
+  chrome.storage.onChanged.emit({startPageSettings:{newValue:keys.snapshot}},"local");
+  assert.equal(state(keys),"listening");
+  chrome.storage.onChanged.emit({[VOICE_AUTOSEND_KEY]:{newValue:false}},"local");
+  assert.equal(state(keys),"cancelled");
+  keys.dispose();
+  const malformed=mount();await start(malformed);
+  chrome.storage.onChanged.emit({startPageSettings:{newValue:{startTab:{enabled:true}}}},"local");
+  assert.equal(mic(malformed).disabled,true);
+  malformed.dispose();
+  // Clipboard completion after a rerender cannot send or reopen the old panel.
+  const delayed=mount();await start(delayed);await finish(delayed,"pending clipboard");
+  let settleCopy;
+  const clipboard=navigator.clipboard,originalWrite=clipboard.writeText;
+  clipboard.writeText=()=>new Promise(resolve=>{settleCopy=resolve;});
+  try {
+    button(panel(delayed),"voiceDestination_copy").click();assert.equal(state(delayed),"dispatching");
+    delayed.dispose();
+    settleCopy();await delay();
+    const restored=mount({},settings.voice,delayed.block);
+    assert.equal(state(restored),"sent");assert.equal(status(restored),"voiceDispatch_unconfirmed");
+    restored.dispose();clearVoiceDrafts();
+  }finally{clipboard.writeText=originalWrite;}
+
+  // Endpoint editor: explicit cancellation, credential replacement and
+  // storage failures never turn into implicit authorization.
+  const optionPanel=createDeviceVoiceOptions(i18n,settings.voice);document.body.append(optionPanel);
+  const [,remoteEditor]=optionPanel.querySelectorAll("fieldset");
+  await until(()=>!button(remoteEditor,"voiceAuthorizeEndpoint").disabled);
+  const priorRemote=structuredClone(control.state[remote]);
+  window.confirm=()=>false;
+  value(option(remoteEditor,"voiceApiKey"),"new credential");
+  button(remoteEditor,"voiceAuthorizeEndpoint").click();
+  assert.deepEqual(control.state[remote],priorRemote);
+  window.confirm=()=>true;
+  button(remoteEditor,"voiceAuthorizeEndpoint").click();
+  await until(()=>control.state[remote]?.apiKey==="new credential");
+  await until(()=>!button(remoteEditor,"voiceAuthorizeEndpoint").disabled);
+  button(remoteEditor,"voiceAuthorizeEndpoint").click();
+  await until(()=>!button(remoteEditor,"voiceAuthorizeEndpoint").disabled);
+  assert.equal(control.state[remote].apiKey,"new credential","Blank masked field preserves same-endpoint credential");
+  const originalRequest=chrome.permissions.request;
+  chrome.permissions.request=async()=>{throw Error("permission transport unavailable");};
+  button(remoteEditor,"voiceAuthorizeEndpoint").click();
+  await until(()=>remoteEditor.textContent.includes("voiceError_service"));
+  chrome.permissions.request=originalRequest;
+  const originalRemove=chrome.storage.local.remove;
+  chrome.storage.local.remove=async()=>{throw Error("storage unavailable");};
+  button(remoteEditor,"voiceForgetEndpoint").click();
+  await until(()=>!button(remoteEditor,"voiceForgetEndpoint").disabled);
+  assert.equal(control.state[remote].apiKey,"new credential");
+  chrome.storage.local.remove=originalRemove;
+  const optionTest=button(optionPanel,"voiceTest");
+  optionTest.click();await until(()=>optionPanel.textContent.includes("voiceState_listening"));
+  Recognition.current.error("network");await until(()=>optionPanel.textContent.includes("voiceError_offline"));
+  optionTest.click();await until(()=>optionPanel.textContent.includes("voiceState_listening"));
+  Recognition.current.error("aborted");await until(()=>optionPanel.textContent.includes("voiceState_cancelled"));
+  optionTest.click();await until(()=>optionPanel.textContent.includes("voiceState_listening"));
+  chrome.storage.onChanged.emit({[remote]:{newValue:{}}},"sync");assert.equal(Recognition.current.aborted,undefined);
+  chrome.storage.onChanged.emit({[remote]:{newValue:{}}},"local");assert.equal(Recognition.current.aborted,true);
+  optionPanel.remove();await delay();
+  // Unavailable recognition and malformed device storage are shown as errors.
+  delete window.SpeechRecognition;
+  control.state[local]={endpoint:"https://invalid.example/"};
+  const unavailable=createDeviceVoiceOptions(i18n,{...settings.voice,language:"auto"});document.body.append(unavailable);
+  await until(()=>unavailable.textContent.includes("voiceError_invalid_endpoint"));
+  assert.equal(button(unavailable,"voiceTest").disabled,true);
+  assert.match(unavailable.textContent,/voiceUnavailable/);
+  unavailable.remove();await delay();window.SpeechRecognition=Recognition;delete control.state[local];
+  const nativeAuto=createDeviceVoiceOptions(i18n,{...settings.voice,language:"auto"});document.body.append(nativeAuto);
+  button(nativeAuto,"voiceTest").click();await until(()=>nativeAuto.textContent.includes("voiceState_listening"));
+  button(nativeAuto,"cancel").click();assert.equal(Recognition.current.aborted,true);
+  nativeAuto.remove();await delay();
+
+  // Per-widget manual/silence and fallback editing, including no overrides in
+  // the blocker-only profile, preserves the existing portable model.
+  const explicit=createBlockInstance("search",{id:"explicit-voice"});
+  explicit.config.voice={silenceMs:null,fallback:["native","whisper-local"]};
+  const editManual=editBlockInstance(explicit,i18n);
+  const manualDialog=one(document,"dialog[open]");
+  assert.equal(field(manualDialog,"voiceCompletionMode").value,"manual");
+  assert.equal(field(manualDialog,"voiceFallbackSecond").value,"whisper-local");
+  submit(one(manualDialog,"form"));assert.deepEqual((await editManual).config.voice,explicit.config.voice);
+  explicit.config.voice={silenceMs:3200,fallback:[]};
+  const editSilence=editBlockInstance(explicit,i18n);
+  const silenceDialog=one(document,"dialog[open]");
+  assert.equal(field(silenceDialog,"voiceCompletionMode").value,"silence");
+  submit(one(silenceDialog,"form"));assert.deepEqual((await editSilence).config.voice,explicit.config.voice);
+  delete explicit.config.voice;
+  const editPlain=editBlockInstance(explicit,i18n,undefined,false);
+  submit(one(one(document,"dialog[open]"),"form"));
+  assert.equal((await editPlain).config.voice,undefined);
   console.log("Voice widget, settings, backup privacy and destination integration fixtures passed");
 }finally{
   for(const item of mounts)item.dispose();
