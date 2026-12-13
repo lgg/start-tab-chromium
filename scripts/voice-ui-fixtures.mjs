@@ -459,6 +459,70 @@ try{
       opts.remove();await delay();
     } finally {chrome.permissions.contains=contains;failing.dispose();}
   }finally{Reflect.deleteProperty(globalThis,"MediaRecorder");Reflect.deleteProperty(navigator,"mediaDevices");}
+
+  // A queued user event can outlive a removed widget or Options panel.
+  // Dispatch it on the detached DOM before the scheduled cleanup and verify
+  // that it cannot record, copy, submit or save device credentials.
+  const detached=mount();
+  await start(detached);await finish(detached,"detached draft");
+  const detachedPanel=panel(detached);
+  const detachedMic=mic(detached);
+  const detachedStart=button(detachedPanel,"voiceContinue");
+  const detachedAction=button(detachedPanel,"voiceDestination_copy");
+  const detachedCopy=button(detachedPanel,"voiceCopy");
+  const detachedCancel=button(detachedPanel,"cancel");
+  const detachedRecordings=Recognition.instances.length,detachedCopies=copied.length;
+  detached.root.remove();
+  for(const control of [detachedMic,detachedStart,detachedAction,detachedCopy,detachedCancel])
+    control.dispatchEvent(new window.MouseEvent("click",{bubbles:true}));
+  await delay();
+  assert.equal(Recognition.instances.length,detachedRecordings);
+  assert.equal(copied.length,detachedCopies);
+  detached.dispose();clearVoiceDrafts();
+  const detachedOptions=createDeviceVoiceOptions(i18n,settings.voice);
+  document.body.append(detachedOptions);
+  const detachedRemote=detachedOptions.querySelectorAll("fieldset")[1];
+  await until(()=>!button(detachedRemote,"voiceAuthorizeEndpoint").disabled);
+  const staleSettings=structuredClone(control.state[remote]);
+  const staleRequests=requested.length;
+  detachedOptions.remove();
+  for(const control of [button(detachedRemote,"voiceAuthorizeEndpoint"),button(detachedRemote,"voiceForgetEndpoint"),button(detachedOptions,"voiceCheckSetup"),button(detachedOptions,"voiceTest")])
+    control.dispatchEvent(new window.MouseEvent("click",{bubbles:true}));
+  await delay();
+  assert.deepEqual(control.state[remote],staleSettings);
+  assert.equal(requested.length,staleRequests);
+  assert.equal(Recognition.instances.length,detachedRecordings);
+
+  // The recorder can be cancelled while the provider permission check
+  // is pending. Late success and late rejection must not change the UI.
+  Object.defineProperty(globalThis,"MediaRecorder",{configurable:true,value:MinimalRecorder});
+  Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia:async()=>assert.fail("Cancelled setup must not acquire microphone")}});
+  const realContains=chrome.permissions.contains;
+  let resolvePermission,rejectPermission;
+  const remoteOptions=createDeviceVoiceOptions(i18n,normalizeVoicePreferences({enabled:true,engine:"openai-compatible"}));
+  document.body.append(remoteOptions);
+  await until(()=>remoteOptions.textContent.includes("voiceEndpointAuthorized"));
+  const optionStatus=one(remoteOptions,".voice-status");
+  try{
+    chrome.permissions.contains=()=>new Promise(resolve=>{resolvePermission=resolve;});
+    button(remoteOptions,"voiceCheckSetup").click();
+    await until(()=>typeof resolvePermission==="function","pending setup permission");
+    chrome.storage.onChanged.emit({[remote]:{newValue:control.state[remote]}},"local");
+    resolvePermission(true);await delay();
+    assert.equal(optionStatus.textContent,"voiceState_cancelled");
+    assert.equal(button(remoteOptions,"voiceCheckSetup").disabled,false);
+    chrome.permissions.contains=()=>new Promise((_,reject)=>{rejectPermission=reject;});
+    button(remoteOptions,"voiceTest").click();
+    await until(()=>typeof rejectPermission==="function","pending test permission");
+    button(remoteOptions,"cancel").click();
+    rejectPermission(Error("late permission error"));await delay();
+    assert.equal(optionStatus.textContent,"voiceState_cancelled");
+    assert.equal(button(remoteOptions,"voiceTest").disabled,false);
+  }finally{
+    chrome.permissions.contains=realContains;
+    remoteOptions.remove();await delay();
+    Reflect.deleteProperty(globalThis,"MediaRecorder");Reflect.deleteProperty(navigator,"mediaDevices");
+  }
   console.log("Voice widget, settings, backup privacy and destination integration fixtures passed");
 }finally{
   for(const item of mounts)item.dispose();
